@@ -207,19 +207,20 @@ export default function App() {
     activeTab === "simulator" ? simResult : liveData?.recommendation ?? null;
 
   return (
-    <div className="relative isolate min-h-screen text-slate-100">
+    <div className="relative min-h-screen text-slate-100">
       <AnimatedBackground enabled={animatedBg} />
 
-      <Header
-        activeTab={activeTab}
-        onTabChange={setActiveTab}
-        patch={patch}
-        apiOnline={apiOnline}
-        animatedBg={animatedBg}
-        onToggleAnimatedBg={handleToggleAnimatedBg}
-      />
+      <div className="relative z-10">
+        <Header
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          patch={patch}
+          apiOnline={apiOnline}
+          animatedBg={animatedBg}
+          onToggleAnimatedBg={handleToggleAnimatedBg}
+        />
 
-      <main className="relative mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:py-8">
+        <main className="relative mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:py-8">
         {/* Global Backend Connection Warning */}
         {bootstrapError && (
           <div className="flex items-start gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
@@ -320,6 +321,7 @@ export default function App() {
           </div>
         )}
       </main>
+      </div>
     </div>
   );
 }

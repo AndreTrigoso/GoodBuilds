@@ -6,8 +6,8 @@ interface AnimatedBackgroundProps {
 
 /**
  * Full-screen fixed animated background using `/bg-zed.gif` with dark readability
- * gradient + subtle blur overlay. Cleanly falls back to solid `#0B0F19` if the GIF
- * is disabled or not yet present in `frontend/public/bg-zed.gif`.
+ * gradient overlay. Cleanly falls back to solid `#0B0F19` if the GIF is disabled
+ * or not yet present in `frontend/public/bg-zed.gif`.
  */
 export function AnimatedBackground({ enabled }: AnimatedBackgroundProps) {
   const [gifAvailable, setGifAvailable] = useState(false);
@@ -32,11 +32,11 @@ export function AnimatedBackground({ enabled }: AnimatedBackgroundProps) {
       <>
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-0 -z-10 bg-[#0B0F19]"
+          className="pointer-events-none fixed inset-0 z-0 bg-[#0B0F19]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-72 bg-[radial-gradient(ellipse_at_top,_rgba(6,182,212,0.10),_transparent_65%)]"
+          className="pointer-events-none fixed inset-x-0 top-0 z-0 h-72 bg-[radial-gradient(ellipse_at_top,_rgba(6,182,212,0.10),_transparent_65%)]"
         />
       </>
     );
@@ -46,12 +46,12 @@ export function AnimatedBackground({ enabled }: AnimatedBackgroundProps) {
     <>
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 bg-cover bg-center bg-no-repeat"
+        className="pointer-events-none fixed inset-0 z-0 bg-cover bg-center bg-no-repeat"
         style={{ backgroundImage: "url('/bg-zed.gif')" }}
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none fixed inset-0 -z-10 bg-gradient-to-b from-[#0B0F19]/80 via-[#0B0F19]/88 to-[#0B0F19]/95 backdrop-blur-[2px]"
+        className="pointer-events-none fixed inset-0 z-0 bg-gradient-to-b from-[#0B0F19]/55 via-[#0B0F19]/65 to-[#0B0F19]/80"
       />
     </>
   );
