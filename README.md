@@ -1,7 +1,8 @@
 # GoodBuilds — Analítica y Recomendador de Builds Situacionales para League of Legends
 
-> **Demo en Vivo:** _[Próximamente — URL de Vercel aquí]_  
-> **API Backend:** _[Próximamente — URL de Render aquí (`.../docs`)]_
+- **Demo en Vivo (Frontend):** https://good-builds.vercel.app
+- **API Backend (Render):** https://goodbuilds-api.onrender.com
+- **Documentación API (Swagger):** https://goodbuilds-api.onrender.com/docs
 
 **GoodBuilds** es una plataforma full-stack de analítica en tiempo real para *League of Legends* que analiza la composición del equipo rival (reparto AD/AP, tanques, curaciones, escudos y control de masas) y recomienda una build óptima de **6 ítems + botas**, explicando en español **por qué** se elige cada objeto.
 
