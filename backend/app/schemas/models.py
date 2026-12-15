@@ -8,6 +8,7 @@ Role = Literal["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]
 DamageType = Literal["AD", "AP", "MIXED"]
 CCLevel = Literal["LOW", "MEDIUM", "HIGH"]
 SlotType = Literal["core", "boots", "situational"]
+BuildPhase = Literal["Early", "Core", "Mid Game", "Late Game"]
 
 
 class ChampionSummary(BaseModel):
@@ -69,13 +70,15 @@ class EnemyCompAnalysis(BaseModel):
 
 
 class RecommendedItem(BaseModel):
-    """A single recommended item with score and Spanish tactical explanation."""
+    """A single recommended item with buy order, game phase, score, and Spanish explanation."""
 
     item_id: str
     name: str
     icon_url: str
     gold: int
     slot_type: SlotType
+    buy_order: int = Field(default=1, ge=1, le=6)
+    phase: BuildPhase = "Core"
     score: float
     tags: list[str] = Field(default_factory=list)
     reason: str

@@ -2,6 +2,7 @@ export type Role = "TOP" | "JUNGLE" | "MID" | "ADC" | "SUPPORT";
 export type DamageType = "AD" | "AP" | "MIXED";
 export type CCLevel = "LOW" | "MEDIUM" | "HIGH";
 export type SlotType = "core" | "boots" | "situational";
+export type BuildPhase = "Early" | "Core" | "Mid Game" | "Late Game";
 export type RecommendationSource = "challenger_data" | "situational_engine";
 export type PlatformId = "la2" | "la1" | "na1" | "euw1" | "kr" | "br1";
 
@@ -55,6 +56,8 @@ export interface RecommendedItem {
   icon_url: string;
   gold: number;
   slot_type: SlotType;
+  buy_order: number;
+  phase: BuildPhase;
   score: number;
   tags: string[];
   reason: string;

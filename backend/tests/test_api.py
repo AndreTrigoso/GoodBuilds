@@ -52,6 +52,8 @@ def test_presets_endpoint_and_end_to_end_recommendations(api_client: TestClient)
         assert rec_response.status_code == 200
         rec = RecommendationResponse.model_validate(rec_response.json())
         assert len(rec.build) == 6
+        assert [item.buy_order for item in rec.build] == [1, 2, 3, 4, 5, 6]
+        assert rec.build[1].slot_type == "boots"
         assert all(item.icon_url.startswith("https://ddragon.leagueoflegends.com/cdn/15.24.1/img/item/") for item in rec.build)
         assert all(len(item.reason) > 10 for item in rec.build)
 

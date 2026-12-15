@@ -188,3 +188,56 @@ async def test_strict_class_compatibility_never_recommends_wrong_class_items(
         assert "dps_ad" not in item.tags
         assert "lethality" not in item.tags
         assert "bruiser" not in item.tags
+
+
+@pytest.mark.asyncio
+async def test_build_order_is_sequential_with_boots_second_and_no_late_item_first(
+    ddragon_service: DataDragonService,
+):
+    recommender = SituationalRecommender()
+    patch = await ddragon_service.get_latest_version()
+    items = await ddragon_service.get_tagged_items(patch=patch)
+
+    # 1. ADC (Jinx) -> Kraken Slayer / 1st spike in slot 1, Boots in slot 2, no IE (3031) or LDR (3036) in slot 1
+    jinx = await ddragon_service.get_champion_profile("Jinx", patch=patch)
+    tanks_enemies = [
+        await ddragon_service.get_champion_profile(c, patch=patch)
+        for c in ["Sion", "Ornn", "Zed", "Caitlyn", "Poppy"]
+    ]
+    adc_res = recommender.recommend(
+        patch=patch,
+        my_champion=jinx,
+        role="ADC",
+        enemy_profiles=tanks_enemies,
+        items=items,
+    )
+    assert [it.buy_order for it in adc_res.build] == [1, 2, 3, 4, 5, 6]
+    assert [it.phase for it in adc_res.build] == [
+        "Early",
+        "Early",
+        "Core",
+        "Mid Game",
+        "Mid Game",
+        "Late Game",
+    ]
+    assert adc_res.build[1].slot_type == "boots"
+    assert adc_res.build[0].item_id not in {"3031", "3036", "3033", "3026"}
+
+    # 2. Mage (Ahri) -> Luden's / Lost Chapter item in slot 1, Boots in slot 2, never Rabadon (3089) or Void Staff (3135) in slot 1
+    ahri = await ddragon_service.get_champion_profile("Ahri", patch=patch)
+    ahri_res = recommender.recommend(
+        patch=patch,
+        my_champion=ahri,
+        role="MID",
+        enemy_profiles=tanks_enemies,
+        items=items,
+    )
+    assert [it.buy_order for it in ahri_res.build] == [1, 2, 3, 4, 5, 6]
+    assert ahri_res.build[1].slot_type == "boots"
+    assert ahri_res.build[0].item_id == "6655"  # Luden's Companion first
+    assert ahri_res.build[0].item_id not in {"3089", "3135"}
+    # Rabadon should be pushed to Late Game (slot 6) when present
+    if any(it.item_id == "3089" for it in ahri_res.build):
+        rabadon = next(it for it in ahri_res.build if it.item_id == "3089")
+        assert rabadon.buy_order == 6
+        assert rabadon.phase == "Late Game"

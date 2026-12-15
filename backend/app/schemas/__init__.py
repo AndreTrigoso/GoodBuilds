@@ -1,6 +1,7 @@
 """Pydantic v2 request/response and domain schemas."""
 
 from app.schemas.models import (
+    BuildPhase,
     CCLevel,
     ChampionProfile,
     ChampionSummary,
@@ -20,6 +21,7 @@ from app.schemas.models import (
 )
 
 __all__ = [
+    "BuildPhase",
     "CCLevel",
     "ChampionProfile",
     "ChampionSummary",

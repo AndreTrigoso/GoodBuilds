@@ -88,6 +88,8 @@ def test_live_endpoint_normal_mocked_game(ddragon_service: DataDragonService, as
         assert parsed.recommendation.role == "ADC"
         assert parsed.recommendation.enemy_analysis.ap_damage_pct == 80.0
         assert len(parsed.recommendation.build) == 6
+        assert [it.buy_order for it in parsed.recommendation.build] == [1, 2, 3, 4, 5, 6]
+        assert parsed.recommendation.build[1].slot_type == "boots"
         # Should recommend Mercury's Treads (3111) against 4 AP + heavy CC
         boots = next(item for item in parsed.recommendation.build if item.slot_type == "boots")
         assert boots.item_id == "3111"

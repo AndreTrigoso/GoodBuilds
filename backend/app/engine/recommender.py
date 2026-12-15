@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Mapping, Sequence
 import math
-from typing import Any, Sequence
+from typing import Any
 
 from app.schemas.models import (
+    BuildPhase,
     CCLevel,
     ChampionProfile,
     EnemyCompAnalysis,
@@ -61,6 +63,191 @@ ARCHETYPE_CORE_STAPLES: dict[str, set[str]] = {
     "enchanter_support": {"6617", "3107", "3504", "6616", "2065", "3222", "6620", "6621"},
     "engage_support": {"3190", "3109", "3050", "2502", "3075", "3110", "3143", "3742"},
 }
+
+# Build-path ordering sets (First-item power spikes vs Late-game / % pen scaling items)
+FIRST_ITEM_SPIKE_IDS: set[str] = {
+    # Mages (Lost Chapter / Mana / RoA)
+    "6655", "6653", "3027", "3040", "2503", "3118", "4628", "6657",
+    # Marksmen
+    "6672", "3032", "3508", "3153", "3087", "6676",
+    # Bruisers (Sheen / Tiamat / Eclipse / Sundered Sky)
+    "3078", "6692", "6610", "3074", "3748", "6631", "3071",
+    # Assassins
+    "3142", "6697", "6701", "6698", "4646", "3152", "3100", "3115",
+    # Tanks & Supports
+    "3068", "6664", "3084", "3110", "2502", "6617", "3190", "3107", "2065", "3109", "3050",
+}
+
+LATE_CAPSTONE_IDS: set[str] = {
+    "3089",  # Rabadon's Deathcap
+    "3026",  # Guardian Angel
+    "6665",  # Jak'Sho, The Protean
+}
+
+DELAY_FROM_FIRST_SLOT_IDS: set[str] = {
+    "3089",  # Rabadon's Deathcap
+    "3031",  # Infinity Edge (requires prior crit / bad 1st item spike)
+    "3026",  # Guardian Angel
+    "6665",  # Jak'Sho
+    "3135",  # Void Staff
+    "3137",  # Cryptbloom
+    "8010",  # Bloodletter's Curse
+    "3036",  # Lord Dominik's Regards
+    "3033",  # Mortal Reminder
+    "6694",  # Serylda's Grudge
+    "3302",  # Terminus
+}
+
+
+def _has_pct_penetration(item: RecommendedItem, tagged: TaggedItem | None) -> bool:
+    if item.item_id in {"3135", "3137", "8010", "3036", "3033", "6694", "3302"}:
+        return True
+    if tagged is not None:
+        stats = tagged.parsed_stats
+        if stats.get("armor_pen_pct", 0.0) > 0 or stats.get("magic_pen_pct", 0.0) > 0:
+            return True
+    return False
+
+
+def _has_early_spike_component(tagged: TaggedItem | None) -> bool:
+    if tagged is None:
+        return False
+    text = f"{tagged.name} {tagged.en_name} {tagged.description}".lower()
+    if any(kw in text for kw in ("lost chapter", "capítulo perdido", "sheen", "brillo", "tiamat", "mana", "maná")):
+        return True
+    return tagged.stats.get("FlatMPPoolMod", 0.0) >= 300.0
+
+
+def sort_build_order(
+    items: Sequence[RecommendedItem],
+    *,
+    archetype: str = "",
+    item_lookup: Mapping[str, TaggedItem] | None = None,
+) -> list[RecommendedItem]:
+    """Order recommended items into a realistic LoL buy path: 1st -> Boots -> 2nd -> 3rd -> 4th -> 5th.
+
+    Assigns `buy_order` (1..6) and `phase` ('Early', 'Core', 'Mid Game', 'Late Game').
+    """
+    if not items:
+        return []
+
+    lookup = item_lookup or {}
+    boots_items = [item for item in items if item.slot_type == "boots"]
+    legendaries = [item for item in items if item.slot_type != "boots"]
+
+    if not legendaries:
+        return [
+            item.model_copy(update={"buy_order": idx, "phase": "Early"})
+            for idx, item in enumerate(boots_items, start=1)
+        ]
+
+    remaining = list(legendaries)
+
+    def _first_item_score(item: RecommendedItem) -> tuple[float, float, str]:
+        tagged = lookup.get(item.item_id)
+        is_delayed = (
+            item.item_id in DELAY_FROM_FIRST_SLOT_IDS
+            or _has_pct_penetration(item, tagged)
+        )
+        score = 0.0
+        if is_delayed:
+            score -= 100.0
+        if item.slot_type == "core":
+            score += 30.0
+        if item.item_id in FIRST_ITEM_SPIKE_IDS:
+            score += 35.0
+        if _has_early_spike_component(tagged):
+            score += 12.0
+        if "anti_heal" in item.tags:
+            score -= 18.0
+        if archetype not in ("tank", "engage_support") and (
+            "defensive_ad" in item.tags or "defensive_ap" in item.tags
+        ):
+            score -= 12.0
+        return (score, item.score, item.item_id)
+
+    # 1. Pick Slot 1 (Early / 1st item spike)
+    slot_1 = max(remaining, key=_first_item_score)
+    remaining.remove(slot_1)
+
+    # 2. Reserve Slot 6 (Late Game capstone) if we have >= 4 legendaries left (i.e. 5 total legendaries)
+    slot_6: RecommendedItem | None = None
+    if len(remaining) >= 4:
+        def _late_capstone_score(item: RecommendedItem) -> tuple[float, float, int]:
+            tagged = lookup.get(item.item_id)
+            score = 0.0
+            if item.item_id in LATE_CAPSTONE_IDS:
+                score += 60.0
+            if item.item_id in DELAY_FROM_FIRST_SLOT_IDS and item.item_id != "3031":
+                score += 20.0
+            if _has_pct_penetration(item, tagged):
+                score += 12.0
+            if item.slot_type == "core" and item.item_id not in FIRST_ITEM_SPIKE_IDS:
+                score += 10.0
+            if "anti_heal" in item.tags and item.item_id not in LATE_CAPSTONE_IDS:
+                score -= 10.0
+            return (score, item.score, item.gold)
+
+        slot_6 = max(remaining, key=_late_capstone_score)
+        remaining.remove(slot_6)
+
+    # 3. Pick Slot 3 (Core / 2nd legendary item)
+    slot_3: RecommendedItem | None = None
+    if remaining:
+        def _second_core_score(item: RecommendedItem) -> tuple[float, float, str]:
+            tagged = lookup.get(item.item_id)
+            score = 0.0
+            if item.slot_type == "core":
+                score += 35.0
+            if item.item_id == "3031":  # Infinity Edge shines as 2nd item
+                score += 25.0
+            if item.item_id in FIRST_ITEM_SPIKE_IDS:
+                score += 10.0
+            if _has_pct_penetration(item, tagged):
+                score -= 12.0
+            if "anti_heal" in item.tags:
+                score -= 15.0
+            return (score, item.score, item.item_id)
+
+        slot_3 = max(remaining, key=_second_core_score)
+        remaining.remove(slot_3)
+
+    # 4. Slots 4 & 5 (Mid Game / Situational reactive items first, ordered by score)
+    remaining.sort(
+        key=lambda item: (
+            1 if item.slot_type == "situational" else 0,
+            item.score,
+        ),
+        reverse=True,
+    )
+
+    ordered: list[RecommendedItem] = [slot_1]
+    if boots_items:
+        ordered.extend(boots_items)
+    if slot_3 is not None:
+        ordered.append(slot_3)
+    ordered.extend(remaining)
+    if slot_6 is not None:
+        ordered.append(slot_6)
+
+    def _phase_for_position(pos: int, slot_type: SlotType) -> BuildPhase:
+        if slot_type == "boots" or pos == 1:
+            return "Early"
+        if pos == 3 or (pos == 2 and not boots_items):
+            return "Core"
+        if pos in (4, 5):
+            return "Mid Game"
+        return "Late Game"
+
+    return [
+        item.model_copy(
+            update={
+                "buy_order": idx,
+                "phase": _phase_for_position(idx, item.slot_type),
+            }
+        )
+        for idx, item in enumerate(ordered, start=1)
+    ]
 
 
 _SIMILARITY_WEIGHTS: tuple[tuple[str, float], ...] = (
@@ -535,12 +722,15 @@ class SituationalRecommender:
             )
             situational_picks.extend(extras)
 
-        # Assemble final build order: Core -> Boots -> Situational
-        build: list[RecommendedItem] = []
-        build.extend(core_picks)
+        # Assemble and sort into realistic LoL buy path: 1st -> Boots -> 2nd -> 3rd -> 4th -> 5th
+        raw_build: list[RecommendedItem] = []
+        raw_build.extend(core_picks)
         if selected_boot:
-            build.append(selected_boot)
-        build.extend(situational_picks)
+            raw_build.append(selected_boot)
+        raw_build.extend(situational_picks)
+
+        item_lookup = {item.item_id: item for item in items}
+        build = sort_build_order(raw_build, archetype=archetype, item_lookup=item_lookup)
 
         return RecommendationResponse(
             patch=patch,

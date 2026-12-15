@@ -1,5 +1,6 @@
 import {
   AlertTriangle,
+  ArrowRight,
   Coins,
   Cpu,
   Footprints,
@@ -20,7 +21,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import type { RecommendationResponse, RecommendedItem, SlotType } from "../types/api";
+import type { BuildPhase, RecommendationResponse, RecommendedItem, SlotType } from "../types/api";
 
 interface ResultsDashboardProps {
   result: RecommendationResponse;
@@ -115,23 +116,68 @@ function getSlotMeta(slot: SlotType): {
   };
 }
 
-function ItemCard({ item, index }: { item: RecommendedItem; index: number }) {
+function getPhaseClass(phase: BuildPhase): string {
+  switch (phase) {
+    case "Early":
+      return "border-emerald-500/35 bg-emerald-500/10 text-emerald-300";
+    case "Core":
+      return "border-cyan-500/35 bg-cyan-500/10 text-cyan-300";
+    case "Mid Game":
+      return "border-amber-500/35 bg-amber-500/10 text-amber-300";
+    case "Late Game":
+      return "border-purple-500/35 bg-purple-500/10 text-purple-300";
+  }
+}
+
+function getBuildStepLabel(item: RecommendedItem, orderedBuild: RecommendedItem[]): {
+  shortLabel: string;
+  cardBadge: string;
+} {
+  if (item.slot_type === "boots") {
+    return { shortLabel: "Botas", cardBadge: "Botas" };
+  }
+  let legendaryIndex = 0;
+  for (const entry of orderedBuild) {
+    if (entry.slot_type !== "boots") {
+      legendaryIndex += 1;
+    }
+    if (entry.item_id === item.item_id && entry.buy_order === item.buy_order) {
+      return { shortLabel: `${legendaryIndex}`, cardBadge: `#${legendaryIndex}` };
+    }
+  }
+  return { shortLabel: `${item.buy_order}`, cardBadge: `#${item.buy_order}` };
+}
+
+function ItemCard({
+  item,
+  cardBadge,
+}: {
+  item: RecommendedItem;
+  cardBadge: string;
+}) {
   const slotMeta = getSlotMeta(item.slot_type);
+  const phaseClass = getPhaseClass(item.phase);
 
   return (
     <article
       className={`group rounded-xl border bg-[#0B0F19]/90 p-3.5 transition-all ${slotMeta.borderClass}`}
     >
       <div className="flex items-start gap-3.5">
-        {/* Official Data Dragon Item Icon */}
+        {/* Official Data Dragon Item Icon + Prominent Buy Order Badge */}
         <div className="relative shrink-0">
           <img
             src={item.icon_url}
             alt={item.name}
             className="h-14 w-14 rounded-xl border border-slate-700 bg-slate-900 object-cover shadow-md"
           />
-          <span className="absolute -left-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-md border border-slate-700 bg-[#111827] text-[10px] font-bold tabular-nums text-slate-300">
-            {index + 1}
+          <span
+            className={`absolute -left-2 -top-2 inline-flex min-w-[24px] items-center justify-center rounded-md border px-1.5 py-0.5 text-[10px] font-extrabold tabular-nums shadow ${
+              item.slot_type === "boots"
+                ? "border-sky-500/60 bg-sky-950 text-sky-200"
+                : "border-cyan-500/60 bg-[#111827] text-cyan-300"
+            }`}
+          >
+            {cardBadge}
           </span>
         </div>
 
@@ -145,6 +191,11 @@ function ItemCard({ item, index }: { item: RecommendedItem; index: number }) {
               >
                 {item.slot_type === "boots" && <Footprints className="h-3 w-3" />}
                 {slotMeta.label}
+              </span>
+              <span
+                className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${phaseClass}`}
+              >
+                {item.phase}
               </span>
             </div>
 
@@ -193,7 +244,8 @@ function ItemCard({ item, index }: { item: RecommendedItem; index: number }) {
 }
 
 export function ResultsDashboard({ result }: ResultsDashboardProps) {
-  const { enemy_analysis: enemy, build, source, sample_size, avg_similarity } = result;
+  const { enemy_analysis: enemy, build: rawBuild, source, sample_size, avg_similarity } = result;
+  const build = [...rawBuild].sort((a, b) => a.buy_order - b.buy_order);
   const totalGold = build.reduce((acc, item) => acc + item.gold, 0);
 
   const threatChartData = [
@@ -495,6 +547,53 @@ export function ResultsDashboard({ result }: ResultsDashboardProps) {
             )}
           </div>
 
+          {/* Compact Buy Path Sequence Strip */}
+          {build.length > 0 && (
+            <div className="mb-4 rounded-xl border border-[#1F2937] bg-[#0B0F19]/90 p-3">
+              <div className="mb-2 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                <span>Ruta de Compra Recomendada</span>
+                <span className="text-cyan-400">1.º → Botas → 2.º → 3.º → 4.º → 5.º</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                {build.map((item, idx) => {
+                  const { shortLabel } = getBuildStepLabel(item, build);
+                  return (
+                    <div key={`path-${item.item_id}-${idx}`} className="flex items-center gap-1.5 sm:gap-2">
+                      <div
+                        title={`${shortLabel} · ${item.name} (${item.phase})`}
+                        className="flex flex-col items-center gap-1"
+                      >
+                        <div className="relative">
+                          <img
+                            src={item.icon_url}
+                            alt={item.name}
+                            className={`h-10 w-10 rounded-lg border object-cover ${
+                              item.slot_type === "boots"
+                                ? "border-sky-500/50"
+                                : "border-slate-700"
+                            }`}
+                          />
+                        </div>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-extrabold leading-none ${
+                            item.slot_type === "boots"
+                              ? "bg-sky-500/20 text-sky-300"
+                              : "bg-slate-800 text-cyan-300"
+                          }`}
+                        >
+                          {shortLabel}
+                        </span>
+                      </div>
+                      {idx < build.length - 1 && (
+                        <ArrowRight className="mb-4 h-3.5 w-3.5 shrink-0 text-slate-600" />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* 6 Ordered Item Cards */}
           {build.length === 0 ? (
             <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
@@ -503,9 +602,16 @@ export function ResultsDashboard({ result }: ResultsDashboardProps) {
             </div>
           ) : (
             <div className="space-y-3">
-              {build.map((item, idx) => (
-                <ItemCard key={`${item.item_id}-${idx}`} item={item} index={idx} />
-              ))}
+              {build.map((item, idx) => {
+                const { cardBadge } = getBuildStepLabel(item, build);
+                return (
+                  <ItemCard
+                    key={`${item.item_id}-${idx}`}
+                    item={item}
+                    cardBadge={cardBadge}
+                  />
+                );
+              })}
             </div>
           )}
 
@@ -515,7 +621,7 @@ export function ResultsDashboard({ result }: ResultsDashboardProps) {
               <Sparkles className="h-3 w-3 text-cyan-400" />
               Íconos y estadísticas sincronizadas con Data Dragon Parche {result.patch}
             </span>
-            <span>Orden sugerido: Core → Botas → Situacionales</span>
+            <span>Ruta de compra: 1.º → Botas → 2.º → 3.º → 4.º → 5.º</span>
           </div>
         </div>
       </div>
