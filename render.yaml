@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: goodbuilds-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: APP_ENV
+        value: production
+      - key: AUTO_SEED_DEMO
+        value: "true"
+      - key: DEFAULT_REGION
+        value: la2
+      - key: CORS_ORIGINS
+        value: https://goodbuilds.vercel.app,http://localhost:5173
+      # Optional: attach a PostgreSQL URL (postgres:// or postgresql://) or leave empty for SQLite fallback
+      - key: DATABASE_URL
+        sync: false
+      # Optional: attach a Redis URL or leave empty for automatic in-memory cache fallback
+      - key: REDIS_URL
+        value: ""
+      # Optional: Riot Developer API key for live Spectator-V5 & Challenger ETL
+      - key: RIOT_API_KEY
+        sync: false

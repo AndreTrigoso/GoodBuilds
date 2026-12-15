@@ -1,0 +1,282 @@
+import { useEffect, useState } from "react";
+import { AlertCircle, Sparkles } from "lucide-react";
+import { Header, type ActiveTab } from "./components/Header";
+import { LiveTab } from "./components/LiveTab";
+import { ResultsDashboard } from "./components/ResultsDashboard";
+import { SimulatorTab } from "./components/SimulatorTab";
+import { ApiError, api } from "./services/api";
+import type {
+  ChampionSummary,
+  LiveGameResponse,
+  PlatformId,
+  PresetScenario,
+  RecommendationResponse,
+  Role,
+} from "./types/api";
+
+const EMPTY_ENEMIES: [string, string, string, string, string] = ["", "", "", "", ""];
+
+export default function App() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>("simulator");
+
+  // Global metadata from backend
+  const [patch, setPatch] = useState<string | null>(null);
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
+  const [champions, setChampions] = useState<ChampionSummary[]>([]);
+  const [presets, setPresets] = useState<PresetScenario[]>([]);
+  const [bootstrapError, setBootstrapError] = useState<string | null>(null);
+
+  // Simulator tab state
+  const [myChampion, setMyChampion] = useState<string>("Jinx");
+  const [role, setRole] = useState<Role>("ADC");
+  const [enemyTeam, setEnemyTeam] =
+    useState<[string, string, string, string, string]>(EMPTY_ENEMIES);
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+  const [simLoading, setSimLoading] = useState<boolean>(false);
+  const [simError, setSimError] = useState<string | null>(null);
+  const [simResult, setSimResult] = useState<RecommendationResponse | null>(null);
+
+  // Live tab state
+  const [liveLoading, setLiveLoading] = useState<boolean>(false);
+  const [liveErrorStatus, setLiveErrorStatus] = useState<number | null>(null);
+  const [liveErrorMessage, setLiveErrorMessage] = useState<string | null>(null);
+  const [liveData, setLiveData] = useState<LiveGameResponse | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function bootstrap() {
+      try {
+        const [health, champList, presetList] = await Promise.all([
+          api.getHealth(),
+          api.getChampions("es_MX"),
+          api.getPresets(),
+        ]);
+        if (cancelled) return;
+        setPatch(health.ddragon_patch);
+        setApiOnline(true);
+        setChampions(champList);
+        setPresets(presetList);
+        setBootstrapError(null);
+      } catch (err) {
+        if (cancelled) return;
+        setApiOnline(false);
+        const msg =
+          err instanceof Error
+            ? err.message
+            : "No se pudo conectar con el servidor de GoodBuilds.";
+        setBootstrapError(msg);
+      }
+    }
+
+    void bootstrap();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const runRecommendation = async (
+    champ: string,
+    selectedRole: Role,
+    enemies: [string, string, string, string, string],
+  ) => {
+    setSimLoading(true);
+    setSimError(null);
+    try {
+      const response = await api.recommendBuild({
+        my_champion: champ,
+        role: selectedRole,
+        enemy_team: enemies,
+      });
+      setSimResult(response);
+    } catch (err) {
+      const msg =
+        err instanceof ApiError
+          ? err.detail
+          : "Ocurrió un error al calcular la build recomendada.";
+      setSimError(msg);
+    } finally {
+      setSimLoading(false);
+    }
+  };
+
+  const handleSelectPreset = (preset: PresetScenario) => {
+    setMyChampion(preset.my_champion);
+    setRole(preset.role);
+    setEnemyTeam([...preset.enemy_team] as [string, string, string, string, string]);
+    setActivePresetId(preset.id);
+    void runRecommendation(preset.my_champion, preset.role, preset.enemy_team);
+  };
+
+  const handleEnemyChange = (index: number, champId: string) => {
+    setActivePresetId(null);
+    setEnemyTeam((prev) => {
+      const next = [...prev] as [string, string, string, string, string];
+      next[index] = champId;
+      return next;
+    });
+  };
+
+  const handleResetSimulator = () => {
+    setActivePresetId(null);
+    setEnemyTeam(EMPTY_ENEMIES);
+    setSimResult(null);
+    setSimError(null);
+  };
+
+  const handleDetectLive = async (
+    platform: PlatformId,
+    gameName: string,
+    tagLine: string,
+  ) => {
+    setLiveLoading(true);
+    setLiveErrorStatus(null);
+    setLiveErrorMessage(null);
+    try {
+      const data = await api.getLiveGame(platform, gameName, tagLine);
+      setLiveData(data);
+    } catch (err) {
+      setLiveData(null);
+      if (err instanceof ApiError) {
+        setLiveErrorStatus(err.status);
+        setLiveErrorMessage(err.detail);
+      } else {
+        setLiveErrorStatus(500);
+        setLiveErrorMessage("Error inesperado al consultar Spectator-V5.");
+      }
+    } finally {
+      setLiveLoading(false);
+    }
+  };
+
+  const handleRunLiveDemo = async () => {
+    setLiveLoading(true);
+    setLiveErrorStatus(null);
+    setLiveErrorMessage(null);
+    try {
+      const data = await api.getLiveGame("la2", "DemoPlayer", "LAS", {
+        demo: true,
+      });
+      setLiveData(data);
+    } catch (err) {
+      setLiveData(null);
+      if (err instanceof ApiError) {
+        setLiveErrorStatus(err.status);
+        setLiveErrorMessage(err.detail);
+      } else {
+        setLiveErrorStatus(500);
+        setLiveErrorMessage("No se pudo iniciar la partida en vivo de demostración.");
+      }
+    } finally {
+      setLiveLoading(false);
+    }
+  };
+
+  const activeResult: RecommendationResponse | null =
+    activeTab === "simulator" ? simResult : liveData?.recommendation ?? null;
+
+  return (
+    <div className="min-h-screen bg-[#0B0F19] text-slate-100">
+      {/* Subtle top ambient gradient */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,_rgba(6,182,212,0.10),_transparent_65%)]" />
+
+      <Header
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        patch={patch}
+        apiOnline={apiOnline}
+      />
+
+      <main className="relative mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:py-8">
+        {/* Global Backend Connection Warning */}
+        {bootstrapError && (
+          <div className="flex items-start gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+            <div>
+              <p className="font-bold text-rose-100">
+                Backend no disponible en este momento
+              </p>
+              <p className="mt-0.5 text-xs text-rose-200/80">{bootstrapError}</p>
+            </div>
+          </div>
+        )}
+
+        {/* Active Tab Input Area */}
+        {activeTab === "simulator" ? (
+          <>
+            <SimulatorTab
+              champions={champions}
+              presets={presets}
+              myChampion={myChampion}
+              role={role}
+              enemyTeam={enemyTeam}
+              activePresetId={activePresetId}
+              loading={simLoading}
+              onMyChampionChange={(id) => {
+                setMyChampion(id);
+                setActivePresetId(null);
+              }}
+              onRoleChange={(r) => {
+                setRole(r);
+                setActivePresetId(null);
+              }}
+              onEnemyChange={handleEnemyChange}
+              onSelectPreset={handleSelectPreset}
+              onAnalyze={() => void runRecommendation(myChampion, role, enemyTeam)}
+              onReset={handleResetSimulator}
+            />
+
+            {simError && (
+              <div className="flex items-center gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+                <span>{simError}</span>
+              </div>
+            )}
+          </>
+        ) : (
+          <LiveTab
+            loading={liveLoading}
+            errorStatus={liveErrorStatus}
+            errorMessage={liveErrorMessage}
+            liveData={liveData}
+            onDetectLive={(plat, name, tag) => void handleDetectLive(plat, name, tag)}
+            onRunDemo={() => void handleRunLiveDemo()}
+            onSwitchToSimulator={() => setActiveTab("simulator")}
+          />
+        )}
+
+        {/* Simulator Loading Skeleton */}
+        {activeTab === "simulator" && simLoading && (
+          <div className="grid animate-pulse grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="h-96 rounded-2xl border border-[#1F2937] bg-[#111827] lg:col-span-5" />
+            <div className="space-y-3 rounded-2xl border border-[#1F2937] bg-[#111827] p-5 lg:col-span-7">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div key={idx} className="h-20 rounded-xl bg-slate-800/70" />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Shared Results Dashboard */}
+        {activeResult && !(activeTab === "simulator" && simLoading) && !(activeTab === "live" && liveLoading) && (
+          <ResultsDashboard result={activeResult} />
+        )}
+
+        {/* Empty State Prompt */}
+        {!activeResult && !simLoading && !liveLoading && activeTab === "simulator" && (
+          <div className="rounded-2xl border border-dashed border-[#1F2937] bg-[#111827]/50 px-6 py-12 text-center">
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-500/30 bg-cyan-500/10">
+              <Sparkles className="h-6 w-6 text-cyan-400" />
+            </div>
+            <h3 className="text-base font-bold text-slate-200">
+              Listo para calcular tu build situacional
+            </h3>
+            <p className="mx-auto mt-1 max-w-md text-xs text-slate-400">
+              Elige uno de los 3 escenarios rápidos arriba o selecciona tu campeón, rol y los 5 rivales para ver el análisis de daño, amenazas y los 6 ítems explicados.
+            </p>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
