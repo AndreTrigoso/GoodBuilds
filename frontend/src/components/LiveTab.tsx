@@ -71,7 +71,7 @@ export function LiveTab({
   return (
     <section className="space-y-5">
       {/* Live Search Card */}
-      <div className="rounded-2xl border border-[#1F2937] bg-[#111827] p-5">
+      <div className="rounded-2xl border border-[#1F2937]/80 bg-[#111827]/80 p-5 backdrop-blur-md">
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
@@ -246,7 +246,7 @@ export function LiveTab({
 
       {/* Active Live Match Teams Banner */}
       {!loading && liveData && (
-        <div className="rounded-2xl border border-[#1F2937] bg-[#111827] p-5">
+        <div className="rounded-2xl border border-[#1F2937]/80 bg-[#111827]/80 p-5 backdrop-blur-md">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#1F2937] pb-3">
             <div className="flex flex-wrap items-center gap-2.5">
               <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-300">

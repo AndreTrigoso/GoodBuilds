@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, Sparkles } from "lucide-react";
+import { AnimatedBackground } from "./components/AnimatedBackground";
 import { Header, type ActiveTab } from "./components/Header";
 import { LiveTab } from "./components/LiveTab";
+import { MatchupGuidePanel } from "./components/MatchupGuidePanel";
 import { ResultsDashboard } from "./components/ResultsDashboard";
 import { SimulatorTab } from "./components/SimulatorTab";
 import { ApiError, api } from "./services/api";
@@ -15,9 +17,38 @@ import type {
 } from "./types/api";
 
 const EMPTY_ENEMIES: [string, string, string, string, string] = ["", "", "", "", ""];
+const BG_PREF_KEY = "goodbuilds_animated_bg";
+
+function getInitialAnimatedBg(): boolean {
+  if (typeof window === "undefined") return true;
+  try {
+    const saved = window.localStorage.getItem(BG_PREF_KEY);
+    if (saved === "true") return true;
+    if (saved === "false") return false;
+  } catch {
+    // Ignore storage access restrictions
+  }
+  const prefersReduced =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  return !prefersReduced;
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("simulator");
+  const [animatedBg, setAnimatedBg] = useState<boolean>(getInitialAnimatedBg);
+
+  const handleToggleAnimatedBg = () => {
+    setAnimatedBg((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(BG_PREF_KEY, String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   // Global metadata from backend
   const [patch, setPatch] = useState<string | null>(null);
@@ -176,15 +207,16 @@ export default function App() {
     activeTab === "simulator" ? simResult : liveData?.recommendation ?? null;
 
   return (
-    <div className="min-h-screen bg-[#0B0F19] text-slate-100">
-      {/* Subtle top ambient gradient */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_at_top,_rgba(6,182,212,0.10),_transparent_65%)]" />
+    <div className="relative isolate min-h-screen text-slate-100">
+      <AnimatedBackground enabled={animatedBg} />
 
       <Header
         activeTab={activeTab}
         onTabChange={setActiveTab}
         patch={patch}
         apiOnline={apiOnline}
+        animatedBg={animatedBg}
+        onToggleAnimatedBg={handleToggleAnimatedBg}
       />
 
       <main className="relative mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:py-8">
@@ -248,8 +280,8 @@ export default function App() {
         {/* Simulator Loading Skeleton */}
         {activeTab === "simulator" && simLoading && (
           <div className="grid animate-pulse grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="h-96 rounded-2xl border border-[#1F2937] bg-[#111827] lg:col-span-5" />
-            <div className="space-y-3 rounded-2xl border border-[#1F2937] bg-[#111827] p-5 lg:col-span-7">
+            <div className="h-96 rounded-2xl border border-[#1F2937]/80 bg-[#111827]/80 backdrop-blur-md lg:col-span-5" />
+            <div className="space-y-3 rounded-2xl border border-[#1F2937]/80 bg-[#111827]/80 p-5 backdrop-blur-md lg:col-span-7">
               {Array.from({ length: 6 }).map((_, idx) => (
                 <div key={idx} className="h-20 rounded-xl bg-slate-800/70" />
               ))}
@@ -257,14 +289,25 @@ export default function App() {
           </div>
         )}
 
-        {/* Shared Results Dashboard */}
-        {activeResult && !(activeTab === "simulator" && simLoading) && !(activeTab === "live" && liveLoading) && (
-          <ResultsDashboard result={activeResult} />
-        )}
+        {/* Shared Results Dashboard + Laning / Jungle Tactical Guide */}
+        {activeResult &&
+          !(activeTab === "simulator" && simLoading) &&
+          !(activeTab === "live" && liveLoading) && (
+            <>
+              <ResultsDashboard result={activeResult} />
+              {activeResult.matchup_guide && (
+                <MatchupGuidePanel
+                  myChampion={activeResult.my_champion}
+                  role={activeResult.role}
+                  guide={activeResult.matchup_guide}
+                />
+              )}
+            </>
+          )}
 
         {/* Empty State Prompt */}
         {!activeResult && !simLoading && !liveLoading && activeTab === "simulator" && (
-          <div className="rounded-2xl border border-dashed border-[#1F2937] bg-[#111827]/50 px-6 py-12 text-center">
+          <div className="rounded-2xl border border-dashed border-[#1F2937]/80 bg-[#111827]/70 px-6 py-12 text-center backdrop-blur-md">
             <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-500/30 bg-cyan-500/10">
               <Sparkles className="h-6 w-6 text-cyan-400" />
             </div>

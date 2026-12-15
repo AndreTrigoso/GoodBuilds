@@ -19,6 +19,7 @@ from app.schemas.models import (
     SlotType,
     TaggedItem,
 )
+from app.services.matchup_engine import build_matchup_guide
 
 # Mutually exclusive item groups in League of Legends (cannot buy two from the same group)
 EXCLUSIVE_GROUPS: dict[str, set[str]] = {
@@ -611,6 +612,7 @@ class SituationalRecommender:
         pro_snapshots: Sequence[Any] | None = None,
         pro_min_samples: int = 3,
         similarity_threshold: float = 0.70,
+        direct_opponent: ChampionProfile | None = None,
     ) -> RecommendationResponse:
         enemy_analysis = analyze_enemy_comp(enemy_profiles)
         archetype = determine_archetype(my_champion, role)
@@ -731,6 +733,12 @@ class SituationalRecommender:
 
         item_lookup = {item.item_id: item for item in items}
         build = sort_build_order(raw_build, archetype=archetype, item_lookup=item_lookup)
+        matchup_guide = build_matchup_guide(
+            my_champion=my_champion,
+            role=role,
+            enemy_profiles=enemy_profiles,
+            explicit_opponent=direct_opponent,
+        )
 
         return RecommendationResponse(
             patch=patch,
@@ -743,6 +751,7 @@ class SituationalRecommender:
             enemy_analysis=enemy_analysis,
             build=build,
             tactical_notes=tactical_notes,
+            matchup_guide=matchup_guide,
         )
 
     def _compute_pro_item_boosts(

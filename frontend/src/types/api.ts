@@ -3,6 +3,11 @@ export type DamageType = "AD" | "AP" | "MIXED";
 export type CCLevel = "LOW" | "MEDIUM" | "HIGH";
 export type SlotType = "core" | "boots" | "situational";
 export type BuildPhase = "Early" | "Core" | "Mid Game" | "Late Game";
+export type EarlyStance = "Agresivo" | "Controlado (Trades Cortos)" | "Pasivo / Escalar";
+export type ScuttleVerdict =
+  | "Pelear 1v1"
+  | "Cross-Map (Evitar 1v1)"
+  | "Depende de prioridad de líneas";
 export type RecommendationSource = "challenger_data" | "situational_engine";
 export type PlatformId = "la2" | "la1" | "na1" | "euw1" | "kr" | "br1";
 
@@ -69,6 +74,42 @@ export interface RecommendationRequest {
   enemy_team: [string, string, string, string, string];
 }
 
+export interface MatchupOpponent {
+  id: string;
+  name: string;
+  icon_url: string;
+}
+
+export interface EngageWindow {
+  ability_name: string;
+  cooldown_early: string;
+  punish_action: string;
+}
+
+export interface LaneMatchupGuide {
+  mode: "lane";
+  lane_opponent: MatchupOpponent;
+  early_stance: EarlyStance;
+  stance_reason: string;
+  engage_window: EngageWindow;
+  key_tips: string[];
+}
+
+export interface JungleMatchupGuide {
+  mode: "jungle";
+  enemy_jungler: MatchupOpponent;
+  optimal_pathing: string;
+  route_steps: string[];
+  pathing_reason: string;
+  enemy_usual_start: string;
+  enemy_first_gank_window: string;
+  defensive_ward_tip: string;
+  scuttle_verdict: ScuttleVerdict;
+  jungle_matchup_tip: string;
+}
+
+export type MatchupGuide = LaneMatchupGuide | JungleMatchupGuide;
+
 export interface RecommendationResponse {
   patch: string;
   my_champion: ChampionProfile;
@@ -80,6 +121,7 @@ export interface RecommendationResponse {
   enemy_analysis: EnemyCompAnalysis;
   build: RecommendedItem[];
   tactical_notes: string[];
+  matchup_guide?: MatchupGuide | null;
 }
 
 export interface PresetScenario {

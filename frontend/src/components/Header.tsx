@@ -1,4 +1,4 @@
-import { Radio, ShieldCheck, Swords, WifiOff } from "lucide-react";
+import { Eye, EyeOff, Radio, ShieldCheck, Swords, WifiOff } from "lucide-react";
 
 export type ActiveTab = "simulator" | "live";
 
@@ -7,11 +7,20 @@ interface HeaderProps {
   onTabChange: (tab: ActiveTab) => void;
   patch: string | null;
   apiOnline: boolean | null;
+  animatedBg: boolean;
+  onToggleAnimatedBg: () => void;
 }
 
-export function Header({ activeTab, onTabChange, patch, apiOnline }: HeaderProps) {
+export function Header({
+  activeTab,
+  onTabChange,
+  patch,
+  apiOnline,
+  animatedBg,
+  onToggleAnimatedBg,
+}: HeaderProps) {
   return (
-    <header className="sticky top-0 z-40 border-b border-[#1F2937] bg-[#0B0F19]/90 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-[#1F2937]/80 bg-[#0B0F19]/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         {/* Brand + Patch badge */}
         <div className="flex items-center justify-between gap-4 sm:justify-start">
@@ -45,39 +54,68 @@ export function Header({ activeTab, onTabChange, patch, apiOnline }: HeaderProps
               </p>
             </div>
           </div>
+
+          {/* Mobile background toggle */}
+          <button
+            type="button"
+            onClick={onToggleAnimatedBg}
+            title={animatedBg ? "Desactivar fondo animado" : "Activar fondo animado"}
+            aria-label={animatedBg ? "Desactivar fondo animado" : "Activar fondo animado"}
+            aria-pressed={animatedBg}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-[#1F2937]/80 bg-[#111827]/80 text-slate-400 transition-colors hover:border-cyan-500/40 hover:text-cyan-300 sm:hidden"
+          >
+            {animatedBg ? <Eye className="h-4 w-4 text-cyan-400" /> : <EyeOff className="h-4 w-4" />}
+          </button>
         </div>
 
-        {/* Navigation Tabs */}
-        <nav
-          aria-label="Modos de análisis"
-          className="inline-flex w-full rounded-xl border border-[#1F2937] bg-[#111827] p-1 sm:w-auto"
-        >
-          <button
-            type="button"
-            onClick={() => onTabChange("simulator")}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
-              activeTab === "simulator"
-                ? "bg-cyan-500/15 text-cyan-300 shadow-sm ring-1 ring-cyan-500/40"
-                : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
-            }`}
+        {/* Navigation Tabs + Desktop Background Toggle */}
+        <div className="flex items-center gap-2.5">
+          <nav
+            aria-label="Modos de análisis"
+            className="inline-flex w-full rounded-xl border border-[#1F2937]/80 bg-[#111827]/80 p-1 backdrop-blur-md sm:w-auto"
           >
-            <ShieldCheck className="h-4 w-4" />
-            <span>Simulador / Champ Select</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => onTabChange("simulator")}
+              className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
+                activeTab === "simulator"
+                  ? "bg-cyan-500/15 text-cyan-300 shadow-sm ring-1 ring-cyan-500/40"
+                  : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+              }`}
+            >
+              <ShieldCheck className="h-4 w-4" />
+              <span>Simulador / Champ Select</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onTabChange("live")}
+              className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
+                activeTab === "live"
+                  ? "bg-cyan-500/15 text-cyan-300 shadow-sm ring-1 ring-cyan-500/40"
+                  : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+              }`}
+            >
+              <Radio className="h-4 w-4" />
+              <span>Modo En Vivo</span>
+            </button>
+          </nav>
 
           <button
             type="button"
-            onClick={() => onTabChange("live")}
-            className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
-              activeTab === "live"
-                ? "bg-cyan-500/15 text-cyan-300 shadow-sm ring-1 ring-cyan-500/40"
-                : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+            onClick={onToggleAnimatedBg}
+            title={animatedBg ? "Fondo animado activado (clic para desactivar)" : "Fondo sólido (clic para activar animación)"}
+            aria-label={animatedBg ? "Desactivar fondo animado" : "Activar fondo animado"}
+            aria-pressed={animatedBg}
+            className={`hidden h-10 w-10 items-center justify-center rounded-xl border backdrop-blur-md transition-all sm:inline-flex ${
+              animatedBg
+                ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-300 hover:bg-cyan-500/20"
+                : "border-[#1F2937]/80 bg-[#111827]/80 text-slate-400 hover:border-slate-600 hover:text-slate-200"
             }`}
           >
-            <Radio className="h-4 w-4" />
-            <span>Modo En Vivo</span>
+            {animatedBg ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
           </button>
-        </nav>
+        </div>
       </div>
     </header>
   );

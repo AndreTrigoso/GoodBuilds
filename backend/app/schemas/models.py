@@ -1,6 +1,6 @@
 """Pydantic v2 schemas for GoodBuilds API and internal domain objects."""
 
-from typing import Literal
+from typing import Annotated, Literal, Union
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -9,6 +9,8 @@ DamageType = Literal["AD", "AP", "MIXED"]
 CCLevel = Literal["LOW", "MEDIUM", "HIGH"]
 SlotType = Literal["core", "boots", "situational"]
 BuildPhase = Literal["Early", "Core", "Mid Game", "Late Game"]
+EarlyStance = Literal["Agresivo", "Controlado (Trades Cortos)", "Pasivo / Escalar"]
+ScuttleVerdict = Literal["Pelear 1v1", "Cross-Map (Evitar 1v1)", "Depende de prioridad de líneas"]
 
 
 class ChampionSummary(BaseModel):
@@ -116,6 +118,54 @@ class RecommendationRequest(BaseModel):
 RecommendationSource = Literal["challenger_data", "situational_engine"]
 
 
+class MatchupOpponent(BaseModel):
+    """Direct lane or jungle opponent summary."""
+
+    id: str
+    name: str
+    icon_url: str = ""
+
+
+class EngageWindow(BaseModel):
+    """Key enemy cooldown to bait and punish during laning phase."""
+
+    ability_name: str
+    cooldown_early: str
+    punish_action: str
+
+
+class LaneMatchupGuide(BaseModel):
+    """Laning phase tactical guide for TOP, MID, ADC, and SUPPORT."""
+
+    mode: Literal["lane"] = "lane"
+    lane_opponent: MatchupOpponent
+    early_stance: EarlyStance
+    stance_reason: str
+    engage_window: EngageWindow
+    key_tips: list[str] = Field(default_factory=list)
+
+
+class JungleMatchupGuide(BaseModel):
+    """Early clear pathing and enemy jungle tracking guide for JUNGLE."""
+
+    mode: Literal["jungle"] = "jungle"
+    enemy_jungler: MatchupOpponent
+    optimal_pathing: str
+    route_steps: list[str] = Field(default_factory=list)
+    pathing_reason: str
+    enemy_usual_start: str
+    enemy_first_gank_window: str
+    defensive_ward_tip: str
+    scuttle_verdict: ScuttleVerdict
+    jungle_matchup_tip: str
+
+
+MatchupGuide = Annotated[
+    Union[LaneMatchupGuide, JungleMatchupGuide],
+    Field(discriminator="mode"),
+]
+
+
 class RecommendationResponse(BaseModel):
     """Output payload for POST /api/recommend."""
 
@@ -129,6 +179,7 @@ class RecommendationResponse(BaseModel):
     enemy_analysis: EnemyCompAnalysis
     build: list[RecommendedItem]
     tactical_notes: list[str] = Field(default_factory=list)
+    matchup_guide: MatchupGuide | None = None
 
 
 class LiveParticipant(BaseModel):

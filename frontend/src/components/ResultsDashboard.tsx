@@ -326,7 +326,7 @@ export function ResultsDashboard({ result }: ResultsDashboardProps) {
     <section className="grid grid-cols-1 gap-6 lg:grid-cols-12">
       {/* LEFT COLUMN: Enemy Threat Profile */}
       <div className="space-y-5 lg:col-span-5">
-        <div className="rounded-2xl border border-[#1F2937] bg-[#111827] p-5">
+        <div className="rounded-2xl border border-[#1F2937]/80 bg-[#111827]/80 p-5 backdrop-blur-md">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Shield className="h-4 w-4 text-rose-400" />
@@ -495,7 +495,7 @@ export function ResultsDashboard({ result }: ResultsDashboardProps) {
 
       {/* RIGHT COLUMN: Recommended 6-Item Build + Explanations */}
       <div className="lg:col-span-7">
-        <div className="rounded-2xl border border-[#1F2937] bg-[#111827] p-5">
+        <div className="rounded-2xl border border-[#1F2937]/80 bg-[#111827]/80 p-5 backdrop-blur-md">
           {/* Header: My Champion + Data Source Badge */}
           <div className="mb-4 flex flex-col gap-3 border-b border-[#1F2937] pb-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-3">

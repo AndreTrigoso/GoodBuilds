@@ -75,7 +75,7 @@ export function SimulatorTab({
     <section className="space-y-5">
       {/* Quick 1-click presets bar */}
       {presets.length > 0 && (
-        <div className="rounded-2xl border border-[#1F2937] bg-[#111827] p-4">
+        <div className="rounded-2xl border border-[#1F2937]/80 bg-[#111827]/80 p-4 backdrop-blur-md">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Zap className="h-4 w-4 text-amber-400" />
@@ -126,7 +126,7 @@ export function SimulatorTab({
       )}
 
       {/* Main Draft Card */}
-      <div className="rounded-2xl border border-[#1F2937] bg-[#111827] p-5">
+      <div className="rounded-2xl border border-[#1F2937]/80 bg-[#111827]/80 p-5 backdrop-blur-md">
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left: My Champion + Role */}
           <div className="space-y-4 lg:col-span-5">

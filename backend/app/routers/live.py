@@ -273,6 +273,7 @@ async def get_live_game_recommendation(
         ally_team: list[LiveParticipant] = []
         enemy_team: list[LiveParticipant] = []
         enemy_profiles: list[ChampionProfile] = []
+        enemy_role_pairs: list[tuple[Role, ChampionProfile]] = []
         my_profile: ChampionProfile | None = None
 
         for p in participants:
@@ -297,6 +298,12 @@ async def get_live_game_recommendation(
             else:
                 enemy_team.append(entry)
                 enemy_profiles.append(prof)
+                enemy_inferred = infer_live_role(
+                    prof,
+                    spell1_id=p.get("spell1Id"),
+                    spell2_id=p.get("spell2Id"),
+                )
+                enemy_role_pairs.append((enemy_inferred, prof))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
@@ -316,6 +323,10 @@ async def get_live_game_recommendation(
         spell1_id=target_participant.get("spell1Id"),
         spell2_id=target_participant.get("spell2Id"),
     )
+    direct_opponent = next(
+        (prof for erole, prof in enemy_role_pairs if erole == inferred_role),
+        None,
+    )
 
     settings = get_settings()
     pro_snapshots = await _fetch_pro_snapshots(db, my_profile.id)
@@ -329,6 +340,7 @@ async def get_live_game_recommendation(
         pro_snapshots=pro_snapshots,
         pro_min_samples=settings.pro_match_min_samples,
         similarity_threshold=settings.pro_match_similarity_threshold,
+        direct_opponent=direct_opponent,
     )
 
     return LiveGameResponse(
