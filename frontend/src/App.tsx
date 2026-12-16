@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Sparkles } from "lucide-react";
 import { AnimatedBackground } from "./components/AnimatedBackground";
+import { ClashScoutTab } from "./components/ClashScoutTab";
 import { CompanionBanner } from "./components/CompanionBanner";
 import { Header, type ActiveTab } from "./components/Header";
 import { LiveTab } from "./components/LiveTab";
@@ -138,7 +139,20 @@ export default function App() {
       string,
       string,
     ];
-    const sig = `${companion.phase}|${companion.myChampion}|${resolvedRole}|${enemiesTuple.join(",")}`;
+    const liveStateForReq =
+      companion.phase === "InProgress" ? companion.liveState : null;
+    const liveSig = liveStateForReq
+      ? JSON.stringify({
+          my_items: liveStateForReq.my_items,
+          enemies: liveStateForReq.enemies_live.map((e) => [
+            e.champion,
+            e.kills,
+            e.deaths,
+            e.items,
+          ]),
+        })
+      : "";
+    const sig = `${companion.phase}|${companion.myChampion}|${resolvedRole}|${enemiesTuple.join(",")}|${liveSig}`;
     if (lastCompanionSigRef.current === sig) {
       return;
     }
@@ -154,6 +168,7 @@ export default function App() {
         my_champion: companion.myChampion,
         role: resolvedRole,
         enemy_team: enemiesTuple,
+        live_state: liveStateForReq,
       })
       .then((res) => {
         if (cancelled) return;
@@ -179,6 +194,7 @@ export default function App() {
     companion.myChampion,
     companion.myRole,
     companion.enemies,
+    companion.liveState,
     champions,
   ]);
 
@@ -315,7 +331,9 @@ export default function App() {
   const activeResult: RecommendationResponse | null =
     activeTab === "simulator"
       ? simResult
-      : liveData?.recommendation ?? companionResult;
+      : activeTab === "live"
+        ? liveData?.recommendation ?? companionResult
+        : null;
 
   return (
     <div className="relative min-h-screen text-slate-100">
@@ -385,7 +403,7 @@ export default function App() {
               </div>
             )}
           </>
-        ) : (
+        ) : activeTab === "live" ? (
           <LiveTab
             loading={liveLoading}
             errorStatus={liveErrorStatus}
@@ -398,6 +416,8 @@ export default function App() {
             onRunDemo={() => void handleRunLiveDemo()}
             onSwitchToSimulator={() => setActiveTab("simulator")}
           />
+        ) : (
+          <ClashScoutTab companion={companion} />
         )}
 
         {/* Simulator Loading Skeleton */}

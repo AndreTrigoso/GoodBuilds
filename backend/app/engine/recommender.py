@@ -12,6 +12,7 @@ from app.schemas.models import (
     CCLevel,
     ChampionProfile,
     EnemyCompAnalysis,
+    LiveState,
     RecommendationResponse,
     RecommendationSource,
     RecommendedItem,
@@ -19,6 +20,7 @@ from app.schemas.models import (
     SlotType,
     TaggedItem,
 )
+from app.services.ddragon import normalize_key
 from app.services.matchup_engine import build_matchup_guide
 
 # Mutually exclusive item groups in League of Legends (cannot buy two from the same group)
@@ -613,6 +615,7 @@ class SituationalRecommender:
         pro_min_samples: int = 3,
         similarity_threshold: float = 0.70,
         direct_opponent: ChampionProfile | None = None,
+        live_state: LiveState | None = None,
     ) -> RecommendationResponse:
         enemy_analysis = analyze_enemy_comp(enemy_profiles)
         archetype = determine_archetype(my_champion, role)
@@ -733,6 +736,21 @@ class SituationalRecommender:
 
         item_lookup = {item.item_id: item for item in items}
         build = sort_build_order(raw_build, archetype=archetype, item_lookup=item_lookup)
+
+        live_alerts: list[str] = []
+        game_time: int | None = None
+        if live_state is not None:
+            game_time = live_state.game_time
+            build, live_alerts = self._apply_live_state_adaptation(
+                build=build,
+                live_state=live_state,
+                my_champion=my_champion,
+                archetype=archetype,
+                enemy_profiles=enemy_profiles,
+                item_pool=item_pool,
+                item_lookup=item_lookup,
+            )
+
         matchup_guide = build_matchup_guide(
             my_champion=my_champion,
             role=role,
@@ -751,8 +769,305 @@ class SituationalRecommender:
             enemy_analysis=enemy_analysis,
             build=build,
             tactical_notes=tactical_notes,
+            live_alerts=live_alerts,
+            game_time=game_time,
             matchup_guide=matchup_guide,
         )
+
+    def _apply_live_state_adaptation(
+        self,
+        *,
+        build: list[RecommendedItem],
+        live_state: LiveState,
+        my_champion: ChampionProfile,
+        archetype: str,
+        enemy_profiles: Sequence[ChampionProfile],
+        item_pool: Sequence[TaggedItem],
+        item_lookup: Mapping[str, TaggedItem],
+    ) -> tuple[list[RecommendedItem], list[str]]:
+        """Adapt the build dynamically to real-time owned items, fed enemies, and enemy resistance stacking."""
+        owned_ids = {str(iid) for iid in live_state.my_items if str(iid)}
+        working = [
+            item.model_copy(update={"already_owned": item.item_id in owned_ids})
+            for item in build
+        ]
+
+        # Ensure completed SR items already bought by the player are reflected as owned
+        existing_ids = {it.item_id for it in working}
+        for owned_id in live_state.my_items:
+            iid = str(owned_id)
+            if iid in existing_ids or iid not in item_lookup:
+                continue
+            tagged = item_lookup[iid]
+            if tagged.is_boots:
+                boot_idx = next((i for i, it in enumerate(working) if it.slot_type == "boots"), None)
+                if boot_idx is not None and not working[boot_idx].already_owned:
+                    working[boot_idx] = RecommendedItem(
+                        item_id=tagged.item_id,
+                        name=tagged.name,
+                        icon_url=tagged.icon_url,
+                        gold=tagged.gold,
+                        slot_type="boots",
+                        buy_order=working[boot_idx].buy_order,
+                        phase="Early",
+                        score=working[boot_idx].score,
+                        tags=tagged.tags,
+                        reason="Botas ya compradas en tu partida actual.",
+                        already_owned=True,
+                        live_adapted=False,
+                    )
+                    existing_ids.add(iid)
+            else:
+                # Replace the last unowned core/non-situational legendary item
+                replace_idx = next(
+                    (
+                        i
+                        for i in range(len(working) - 1, -1, -1)
+                        if working[i].slot_type != "boots" and not working[i].already_owned
+                    ),
+                    None,
+                )
+                if replace_idx is not None:
+                    working[replace_idx] = RecommendedItem(
+                        item_id=tagged.item_id,
+                        name=tagged.name,
+                        icon_url=tagged.icon_url,
+                        gold=tagged.gold,
+                        slot_type="core",
+                        buy_order=working[replace_idx].buy_order,
+                        phase="Early",
+                        score=85.0,
+                        tags=tagged.tags,
+                        reason="Ítem ya completado en tu partida actual.",
+                        already_owned=True,
+                        live_adapted=False,
+                    )
+                    existing_ids.add(iid)
+
+        # Map live enemies to their ChampionProfile
+        profile_by_norm: dict[str, ChampionProfile] = {}
+        for prof in enemy_profiles:
+            profile_by_norm[normalize_key(prof.id)] = prof
+            profile_by_norm[normalize_key(prof.name)] = prof
+
+        fed_ad_enemies = []
+        fed_ap_enemies = []
+        fed_healers = []
+        enemy_armor_items = 0
+        enemy_mr_items = 0
+        enemy_heal_items = 0
+
+        _HEAL_ITEM_IDS = {"3153", "3072", "3074", "6610", "3065", "6617", "3078"}
+
+        for live_enemy in live_state.enemies_live:
+            prof = profile_by_norm.get(normalize_key(live_enemy.champion))
+            is_fed = live_enemy.kills >= 4 and live_enemy.kills > live_enemy.deaths
+            if prof is not None and is_fed:
+                if prof.damage_type == "AP":
+                    fed_ap_enemies.append((live_enemy, prof))
+                else:
+                    fed_ad_enemies.append((live_enemy, prof))
+                if prof.has_heavy_heal:
+                    fed_healers.append((live_enemy, prof))
+
+            for raw_iid in live_enemy.items:
+                tagged_enemy_item = item_lookup.get(str(raw_iid))
+                if tagged_enemy_item is None:
+                    continue
+                stats = tagged_enemy_item.parsed_stats
+                if stats.get("armor", 0.0) >= 30.0:
+                    enemy_armor_items += 1
+                if stats.get("mr", 0.0) >= 30.0:
+                    enemy_mr_items += 1
+                if stats.get("lifesteal", 0.0) > 0.0 or str(raw_iid) in _HEAL_ITEM_IDS:
+                    enemy_heal_items += 1
+
+        # Determine urgent live counter triggers in priority order
+        urgent_triggers: list[dict[str, Any]] = []
+
+        if fed_ad_enemies:
+            fed_ad_enemies.sort(key=lambda pair: -(pair[0].kills - pair[0].deaths))
+            top_e, top_p = fed_ad_enemies[0]
+            urgent_triggers.append(
+                {
+                    "tag": "defensive_ad",
+                    "preferred_ids": ["3157", "3026", "6333", "3143", "3110", "3075"],
+                    "alert_prefix": f"⚠️ {top_p.name} va {top_e.kills}/{top_e.deaths}",
+                    "reason_detail": f"Adaptación en vivo: {top_p.name} va {top_e.kills}/{top_e.deaths}; prioriza Armadura/supervivencia ahora.",
+                }
+            )
+
+        if fed_ap_enemies:
+            fed_ap_enemies.sort(key=lambda pair: -(pair[0].kills - pair[0].deaths))
+            top_e, top_p = fed_ap_enemies[0]
+            urgent_triggers.append(
+                {
+                    "tag": "defensive_ap",
+                    "preferred_ids": ["3156", "3102", "3091", "3139", "2504", "4401", "3065"],
+                    "alert_prefix": f"⚠️ {top_p.name} va {top_e.kills}/{top_e.deaths}",
+                    "reason_detail": f"Adaptación en vivo: {top_p.name} va {top_e.kills}/{top_e.deaths}; prioriza Resistencia Mágica para frenar su burst.",
+                }
+            )
+
+        if my_champion.damage_type in ("AD", "MIXED") and enemy_armor_items >= 2:
+            urgent_triggers.append(
+                {
+                    "tag": "anti_tank",
+                    "preferred_ids": ["3036", "3071", "3033", "6694", "3153"],
+                    "alert_prefix": f"🛡️ Rivales acumulando Armadura ({enemy_armor_items} ítems)",
+                    "reason_detail": f"Adaptación en vivo: los enemigos ya tienen {enemy_armor_items} ítems de Armadura; adelanta penetración porcentual.",
+                }
+            )
+        elif my_champion.damage_type == "AP" and enemy_mr_items >= 2:
+            urgent_triggers.append(
+                {
+                    "tag": "anti_tank",
+                    "preferred_ids": ["3135", "3137", "6653"],
+                    "alert_prefix": f"🛡️ Rivales acumulando Res. Mágica ({enemy_mr_items} ítems)",
+                    "reason_detail": f"Adaptación en vivo: los enemigos ya tienen {enemy_mr_items} ítems de Resistencia Mágica; adelanta penetración mágica %.",
+                }
+            )
+
+        if fed_healers or enemy_heal_items >= 2:
+            healer_label = (
+                f"{fed_healers[0][1].name} va {fed_healers[0][0].kills}/{fed_healers[0][0].deaths}"
+                if fed_healers
+                else f"curación/robo de vida elevado ({enemy_heal_items} ítems rivales)"
+            )
+            urgent_triggers.append(
+                {
+                    "tag": "anti_heal",
+                    "preferred_ids": ["3033", "3165", "6609", "3075"],
+                    "alert_prefix": f"🩸 {healer_label}",
+                    "reason_detail": f"Adaptación en vivo: {healer_label}; adelanta Cortacuras (compra el componente de 800 oro de inmediato).",
+                }
+            )
+
+        # Partition build into boots + owned legendaries + unowned legendaries
+        boots_list = [it for it in working if it.slot_type == "boots"]
+        owned_legendaries = [it for it in working if it.slot_type != "boots" and it.already_owned]
+        unowned_legendaries = [it for it in working if it.slot_type != "boots" and not it.already_owned]
+
+        adapted_front: list[RecommendedItem] = []
+        live_alerts: list[str] = []
+        used_ids = {it.item_id for it in boots_list + owned_legendaries}
+
+        for trigger in urgent_triggers:
+            if len(owned_legendaries) + len(adapted_front) >= 5:
+                break
+
+            req_tag = trigger["tag"]
+            # If player already owns an item with this tag, no need to duplicate
+            if any(req_tag in it.tags for it in owned_legendaries + adapted_front):
+                continue
+
+            # Check if an item with req_tag is already in unowned_legendaries
+            existing_unowned = next((it for it in unowned_legendaries if req_tag in it.tags), None)
+            chosen_item: RecommendedItem | None = None
+
+            if existing_unowned is not None:
+                unowned_legendaries.remove(existing_unowned)
+                chosen_item = existing_unowned.model_copy(
+                    update={
+                        "slot_type": "situational",
+                        "live_adapted": True,
+                        "score": round(min(99.5, max(existing_unowned.score, 93.0)), 1),
+                        "reason": f"{trigger['reason_detail']} {existing_unowned.reason}",
+                    }
+                )
+            else:
+                # Pick best compatible item from item_pool matching req_tag without exclusive conflicts
+                pref_rank = {iid: idx for idx, iid in enumerate(trigger["preferred_ids"])}
+                candidates = [
+                    it
+                    for it in item_pool
+                    if req_tag in it.tags and not _conflicts_with_selected(it.item_id, used_ids)
+                ]
+                if candidates:
+                    candidates.sort(
+                        key=lambda it: (
+                            0 if it.item_id in pref_rank else 1,
+                            pref_rank.get(it.item_id, 99),
+                            -self._archetype_stat_synergy(it, archetype),
+                            it.item_id,
+                        )
+                    )
+                    best = candidates[0]
+                    # Drop lowest-priority remaining unowned legendary to stay at 5 legendaries
+                    if unowned_legendaries:
+                        unowned_legendaries.pop()
+                    chosen_item = RecommendedItem(
+                        item_id=best.item_id,
+                        name=best.name,
+                        icon_url=best.icon_url,
+                        gold=best.gold,
+                        slot_type="situational",
+                        score=94.5,
+                        tags=best.tags,
+                        reason=trigger["reason_detail"],
+                        already_owned=False,
+                        live_adapted=True,
+                    )
+
+            if chosen_item is not None:
+                used_ids.add(chosen_item.item_id)
+                adapted_front.append(chosen_item)
+                # Compute human-readable legendary slot label (e.g. "2.º ítem", "3.º ítem")
+                # If player has 0 owned items, adapted item goes after 1st core spike (2.º or 3.º ítem)
+                if len(owned_legendaries) == 0 and unowned_legendaries:
+                    legendary_ordinal = 1 + len(adapted_front)
+                else:
+                    legendary_ordinal = len(owned_legendaries) + len(adapted_front)
+                slot_label = f"{legendary_ordinal}.º ítem"
+                live_alerts.append(
+                    f"{trigger['alert_prefix']} — {chosen_item.name} adelantado al {slot_label}."
+                )
+
+        # Reassemble final 5 legendaries preserving 1st core spike if player has 0 owned items
+        final_legendaries: list[RecommendedItem] = []
+        if owned_legendaries:
+            final_legendaries.extend(owned_legendaries)
+            final_legendaries.extend(adapted_front)
+            final_legendaries.extend(unowned_legendaries)
+        elif adapted_front and unowned_legendaries:
+            # Keep 1st-item spike in Slot 1, then place adapted reactive counter immediately after Boots
+            final_legendaries.append(unowned_legendaries[0])
+            final_legendaries.extend(adapted_front)
+            final_legendaries.extend(unowned_legendaries[1:])
+        else:
+            final_legendaries.extend(adapted_front)
+            final_legendaries.extend(unowned_legendaries)
+
+        final_legendaries = final_legendaries[: (5 if boots_list else 6)]
+
+        # Place Boots always in Slot 2 and re-index buy_order 1..6 & phase
+        ordered: list[RecommendedItem] = []
+        if final_legendaries:
+            ordered.append(final_legendaries[0])
+        if boots_list:
+            ordered.extend(boots_list[:1])
+        ordered.extend(final_legendaries[1:])
+
+        def _phase_for_pos(pos: int, slot_type: SlotType) -> BuildPhase:
+            if slot_type == "boots" or pos == 1:
+                return "Early"
+            if pos == 3 or (pos == 2 and not boots_list):
+                return "Core"
+            if pos in (4, 5):
+                return "Mid Game"
+            return "Late Game"
+
+        reindexed = [
+            it.model_copy(
+                update={
+                    "buy_order": idx,
+                    "phase": _phase_for_pos(idx, it.slot_type),
+                }
+            )
+            for idx, it in enumerate(ordered, start=1)
+        ]
+
+        return reindexed, live_alerts
 
     def _compute_pro_item_boosts(
         self,

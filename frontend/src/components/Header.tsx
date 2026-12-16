@@ -1,6 +1,6 @@
-import { Eye, EyeOff, Radio, ShieldCheck, Swords, WifiOff } from "lucide-react";
+import { Eye, EyeOff, Radio, ShieldCheck, Swords, Trophy, WifiOff } from "lucide-react";
 
-export type ActiveTab = "simulator" | "live";
+export type ActiveTab = "simulator" | "live" | "clash";
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -98,7 +98,7 @@ export function Header({
             <button
               type="button"
               onClick={() => onTabChange("live")}
-              className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold transition-all sm:flex-none ${
+              className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-all sm:flex-none ${
                 activeTab === "live"
                   ? "bg-cyan-500/15 text-cyan-300 shadow-sm ring-1 ring-cyan-500/40"
                   : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
@@ -106,6 +106,19 @@ export function Header({
             >
               <Radio className="h-4 w-4" />
               <span>Modo En Vivo</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onTabChange("clash")}
+              className={`flex flex-1 items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-semibold transition-all sm:flex-none ${
+                activeTab === "clash"
+                  ? "bg-amber-500/15 text-amber-300 shadow-sm ring-1 ring-amber-500/40"
+                  : "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+              }`}
+            >
+              <Trophy className="h-4 w-4" />
+              <span>Clash Scout</span>
             </button>
           </nav>
 

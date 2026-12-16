@@ -1,6 +1,8 @@
 import {
   AlertTriangle,
   ArrowRight,
+  CheckCircle2,
+  Clock,
   Coins,
   Cpu,
   Footprints,
@@ -158,9 +160,15 @@ function ItemCard({
   const slotMeta = getSlotMeta(item.slot_type);
   const phaseClass = getPhaseClass(item.phase);
 
+  const cardBorder = item.live_adapted
+    ? "border-amber-400/70 bg-gradient-to-r from-amber-500/10 via-[#0B0F19]/90 to-[#0B0F19]/90 shadow-[0_0_20px_rgba(245,158,11,0.14)]"
+    : item.already_owned
+      ? "border-emerald-500/40 bg-[#0B0F19]/75 opacity-90"
+      : `bg-[#0B0F19]/90 ${slotMeta.borderClass}`;
+
   return (
     <article
-      className={`group rounded-xl border bg-[#0B0F19]/90 p-3.5 transition-all ${slotMeta.borderClass}`}
+      className={`group rounded-xl border p-3.5 transition-all ${cardBorder}`}
     >
       <div className="flex items-start gap-3.5">
         {/* Official Data Dragon Item Icon + Prominent Buy Order Badge */}
@@ -197,6 +205,18 @@ function ItemCard({
               >
                 {item.phase}
               </span>
+              {item.already_owned && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-extrabold uppercase text-emerald-300">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Comprado
+                </span>
+              )}
+              {item.live_adapted && (
+                <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/60 bg-amber-500/20 px-2 py-0.5 text-[10px] font-extrabold uppercase text-amber-200">
+                  <Zap className="h-3 w-3" />
+                  Adaptado en Vivo
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2.5 text-xs tabular-nums">
@@ -546,6 +566,40 @@ export function ResultsDashboard({ result }: ResultsDashboardProps) {
               </div>
             )}
           </div>
+
+          {/* Dynamic Live Adaptation Alerts Bar (when Companion sends live_state) */}
+          {((result.live_alerts && result.live_alerts.length > 0) ||
+            (result.game_time !== null && result.game_time !== undefined)) && (
+            <div className="mb-4 rounded-xl border border-amber-500/45 bg-gradient-to-r from-amber-500/15 via-rose-500/10 to-[#0B0F19]/90 p-3.5">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                  <Zap className="h-3.5 w-3.5 text-amber-400" />
+                  Adaptación Dinámica en Vivo
+                </span>
+                {result.game_time !== null && result.game_time !== undefined && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-amber-500/35 bg-[#0B0F19]/80 px-2 py-0.5 text-[11px] font-bold tabular-nums text-amber-200">
+                    <Clock className="h-3 w-3" />
+                    Min {Math.floor(result.game_time / 60)}:
+                    {(result.game_time % 60).toString().padStart(2, "0")}
+                  </span>
+                )}
+              </div>
+              {result.live_alerts && result.live_alerts.length > 0 ? (
+                <ul className="space-y-1.5 text-xs font-medium text-amber-100">
+                  {result.live_alerts.map((alert, i) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+                      <span>{alert}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-slate-300">
+                  Partida en vivo sincronizada: tus ítems comprados están marcados y monitoreando amenazas del equipo rival.
+                </p>
+              )}
+            </div>
+          )}
 
           {/* Compact Buy Path Sequence Strip */}
           {build.length > 0 && (

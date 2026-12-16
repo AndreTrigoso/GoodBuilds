@@ -1,5 +1,7 @@
 import type {
   ChampionSummary,
+  ClashAnalyzeRequest,
+  ClashAnalyzeResponse,
   HealthResponse,
   LiveGameResponse,
   PlatformId,
@@ -89,5 +91,16 @@ export const api = {
     return requestJson<LiveGameResponse>(
       `/api/live/${platform}/${encodedName}/${encodedTag}${qs ? `?${qs}` : ""}`,
     );
+  },
+
+  analyzeClash: (
+    payload?: ClashAnalyzeRequest,
+    options?: { demo?: boolean },
+  ) => {
+    const qs = options?.demo ? "?demo=true" : "";
+    return requestJson<ClashAnalyzeResponse>(`/api/clash/analyze${qs}`, {
+      method: "POST",
+      body: JSON.stringify(payload ?? {}),
+    });
   },
 };

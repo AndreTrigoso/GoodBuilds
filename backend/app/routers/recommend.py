@@ -126,4 +126,5 @@ async def recommend_build(
         pro_snapshots=pro_snapshots,
         pro_min_samples=settings.pro_match_min_samples,
         similarity_threshold=settings.pro_match_similarity_threshold,
+        live_state=payload.live_state,
     )

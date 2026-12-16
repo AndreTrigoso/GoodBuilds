@@ -11,7 +11,13 @@ from app.config import get_settings
 from app.database import AsyncSessionLocal, init_db
 from app.dependencies import get_cache_service, get_ddragon_service
 from app.models.pro_match import ProMatchSnapshot
-from app.routers import champions_router, health_router, live_router, recommend_router
+from app.routers import (
+    champions_router,
+    clash_router,
+    health_router,
+    live_router,
+    recommend_router,
+)
 from app.scripts.ingest_pro_matches import seed_demo_matches
 
 logger = logging.getLogger(__name__)
@@ -71,6 +77,7 @@ def create_app() -> FastAPI:
     app.include_router(champions_router)
     app.include_router(recommend_router)
     app.include_router(live_router)
+    app.include_router(clash_router)
 
     return app
 

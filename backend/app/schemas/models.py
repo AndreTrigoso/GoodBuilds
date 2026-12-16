@@ -84,6 +84,27 @@ class RecommendedItem(BaseModel):
     score: float
     tags: list[str] = Field(default_factory=list)
     reason: str
+    already_owned: bool = False
+    live_adapted: bool = False
+
+
+class LiveEnemyPlayer(BaseModel):
+    """Real-time enemy stats and bought items from Companion Live Client Data API."""
+
+    champion: str
+    kills: int = 0
+    deaths: int = 0
+    assists: int = 0
+    level: int = 1
+    items: list[str] = Field(default_factory=list)
+
+
+class LiveState(BaseModel):
+    """Real-time active game state sent by GoodBuilds Companion."""
+
+    game_time: int = 0
+    my_items: list[str] = Field(default_factory=list)
+    enemies_live: list[LiveEnemyPlayer] = Field(default_factory=list)
 
 
 class RecommendationRequest(BaseModel):
@@ -97,6 +118,7 @@ class RecommendationRequest(BaseModel):
         max_length=5,
         description="Exactly 5 enemy champion IDs or names",
     )
+    live_state: LiveState | None = None
 
     @field_validator("my_champion")
     @classmethod
@@ -179,7 +201,101 @@ class RecommendationResponse(BaseModel):
     enemy_analysis: EnemyCompAnalysis
     build: list[RecommendedItem]
     tactical_notes: list[str] = Field(default_factory=list)
+    live_alerts: list[str] = Field(default_factory=list)
+    game_time: int | None = None
     matchup_guide: MatchupGuide | None = None
+
+
+# --- Clash Scout & Real-Time Draft Schemas ---
+
+
+class ScoutRank(BaseModel):
+    tier: str = "UNRANKED"
+    division: str = ""
+    lp: int = 0
+    wins: int = 0
+    losses: int = 0
+
+
+class ScoutRecentChamp(BaseModel):
+    champion: str
+    games: int = 0
+    wins: int = 0
+    winrate: float = 0.0
+
+
+class ScoutMastery(BaseModel):
+    champion: str
+    points: int = 0
+    level: int = 0
+    last_played_days_ago: int | None = None
+    last_played_date: str | None = None
+
+
+class ClashPlayerProfile(BaseModel):
+    riot_id: str
+    role: Role | None = None
+    rank: ScoutRank | None = None
+    recent_champs: list[ScoutRecentChamp] = Field(default_factory=list)
+    masteries: list[ScoutMastery] = Field(default_factory=list)
+    error: str | None = None
+
+
+class DraftPickEntry(BaseModel):
+    champion: str
+    role: Role | None = None
+
+
+class DraftState(BaseModel):
+    ally_bans: list[str] = Field(default_factory=list)
+    enemy_bans: list[str] = Field(default_factory=list)
+    ally_picks: list[DraftPickEntry] = Field(default_factory=list)
+    enemy_picks: list[DraftPickEntry] = Field(default_factory=list)
+    my_champion: str | None = None
+    my_role: Role | None = None
+
+
+class ClashAnalyzeRequest(BaseModel):
+    allies: list[ClashPlayerProfile] = Field(default_factory=list)
+    enemies: list[ClashPlayerProfile] = Field(default_factory=list)
+    draft_state: DraftState | None = None
+
+
+class ClashBanRecommendation(BaseModel):
+    champion_id: str
+    champion_name: str
+    icon_url: str
+    target_player: str
+    priority_score: float
+    reason: str
+
+
+class ClashPickOption(BaseModel):
+    champion_id: str
+    champion_name: str
+    icon_url: str
+    comfort_score: float
+    matchup_score: float
+    comp_score: float
+    total_score: float
+    reason: str
+
+
+class ClashRolePickRecommendation(BaseModel):
+    role: Role
+    player_riot_id: str
+    options: list[ClashPickOption] = Field(default_factory=list)
+
+
+class ClashAnalyzeResponse(BaseModel):
+    patch: str
+    is_demo: bool = False
+    allies: list[ClashPlayerProfile] = Field(default_factory=list)
+    enemies: list[ClashPlayerProfile] = Field(default_factory=list)
+    draft_state: DraftState = Field(default_factory=DraftState)
+    recommended_bans: list[ClashBanRecommendation] = Field(default_factory=list)
+    recommended_picks: list[ClashRolePickRecommendation] = Field(default_factory=list)
+    comp_notes: list[str] = Field(default_factory=list)
 
 
 class LiveParticipant(BaseModel):

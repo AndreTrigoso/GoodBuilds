@@ -4,7 +4,7 @@ import {
   type CompanionPhase,
   type CompanionStatus,
 } from "../services/companion";
-import type { Role } from "../types/api";
+import type { DraftState, LiveState, Role } from "../types/api";
 
 export interface CompanionState {
   connected: boolean;
@@ -13,6 +13,8 @@ export interface CompanionState {
   myChampion: string | null;
   myRole: Role | null;
   enemies: string[];
+  draftState: DraftState | null;
+  liveState: LiveState | null;
 }
 
 const DISCONNECTED_STATE: CompanionState = {
@@ -22,6 +24,8 @@ const DISCONNECTED_STATE: CompanionState = {
   myChampion: null,
   myRole: null,
   enemies: [],
+  draftState: null,
+  liveState: null,
 };
 
 function toState(status: CompanionStatus | null): CompanionState {
@@ -33,6 +37,8 @@ function toState(status: CompanionStatus | null): CompanionState {
     myChampion: status.my_champion,
     myRole: status.my_role,
     enemies: status.enemies,
+    draftState: status.draft_state ?? null,
+    liveState: status.live_state ?? null,
   };
 }
 
@@ -61,7 +67,9 @@ export function useCompanion(intervalMs = 3000): CompanionState {
             prev.phase === next.phase &&
             prev.myChampion === next.myChampion &&
             prev.myRole === next.myRole &&
-            prev.enemies.join("|") === next.enemies.join("|")
+            prev.enemies.join("|") === next.enemies.join("|") &&
+            JSON.stringify(prev.draftState) === JSON.stringify(next.draftState) &&
+            JSON.stringify(prev.liveState) === JSON.stringify(next.liveState)
           ) {
             return prev;
           }

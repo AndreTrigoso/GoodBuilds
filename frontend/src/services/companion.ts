@@ -1,10 +1,17 @@
-import type { Role } from "../types/api";
+import type {
+  ClashPlayerProfile,
+  DraftState,
+  LiveState,
+  Role,
+} from "../types/api";
 
 export const COMPANION_DOWNLOAD_URL =
   import.meta.env.VITE_COMPANION_DOWNLOAD_URL ||
   "https://github.com/AndreTrigoso/GoodBuilds/releases/latest/download/GoodBuilds-Companion.exe";
 
-export const COMPANION_STATUS_URL = "http://127.0.0.1:4747/status";
+export const COMPANION_BASE_URL = "http://127.0.0.1:4747";
+export const COMPANION_STATUS_URL = `${COMPANION_BASE_URL}/status`;
+export const COMPANION_SCOUT_URL = `${COMPANION_BASE_URL}/scout`;
 
 export type CompanionPhase = "None" | "ChampSelect" | "InProgress";
 
@@ -15,7 +22,14 @@ export interface CompanionStatus {
   my_champion: string | null;
   my_role: Role | null;
   enemies: string[];
+  draft_state: DraftState | null;
+  live_state: LiveState | null;
   version?: string;
+}
+
+export interface CompanionScoutResponse {
+  client_detected: boolean;
+  players: ClashPlayerProfile[];
 }
 
 const VALID_ROLES = new Set<Role>(["TOP", "JUNGLE", "MID", "ADC", "SUPPORT"]);
@@ -55,6 +69,16 @@ export async function fetchCompanionStatus(
       ? data.enemies.filter((e): e is string => typeof e === "string" && e.trim().length > 0)
       : [];
 
+    const draftState =
+      data.draft_state && typeof data.draft_state === "object"
+        ? (data.draft_state as DraftState)
+        : null;
+
+    const liveState =
+      data.live_state && typeof data.live_state === "object"
+        ? (data.live_state as LiveState)
+        : null;
+
     return {
       connected: true,
       client_detected: Boolean(data.client_detected),
@@ -65,6 +89,8 @@ export async function fetchCompanionStatus(
           : null,
       my_role: normalizeRole(data.my_role),
       enemies,
+      draft_state: draftState,
+      live_state: liveState,
       version: typeof data.version === "string" ? data.version : undefined,
     };
   } catch {
@@ -72,4 +98,21 @@ export async function fetchCompanionStatus(
   } finally {
     window.clearTimeout(timer);
   }
+}
+
+/**
+ * Scout Riot IDs via local GoodBuilds Companion LCU API (POST /scout).
+ */
+export async function scoutPlayersViaCompanion(
+  players: string[],
+): Promise<CompanionScoutResponse> {
+  const response = await fetch(COMPANION_SCOUT_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ players }),
+  });
+  if (!response.ok) {
+    throw new Error(`Companion /scout devolvió HTTP ${response.status}`);
+  }
+  return (await response.json()) as CompanionScoutResponse;
 }

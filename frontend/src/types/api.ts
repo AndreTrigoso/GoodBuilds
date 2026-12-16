@@ -66,12 +66,30 @@ export interface RecommendedItem {
   score: number;
   tags: string[];
   reason: string;
+  already_owned?: boolean;
+  live_adapted?: boolean;
+}
+
+export interface LiveEnemyPlayer {
+  champion: string;
+  kills: number;
+  deaths: number;
+  assists: number;
+  level: number;
+  items: string[];
+}
+
+export interface LiveState {
+  game_time: number;
+  my_items: string[];
+  enemies_live: LiveEnemyPlayer[];
 }
 
 export interface RecommendationRequest {
   my_champion: string;
   role: Role;
   enemy_team: [string, string, string, string, string];
+  live_state?: LiveState | null;
 }
 
 export interface MatchupOpponent {
@@ -121,7 +139,100 @@ export interface RecommendationResponse {
   enemy_analysis: EnemyCompAnalysis;
   build: RecommendedItem[];
   tactical_notes: string[];
+  live_alerts?: string[];
+  game_time?: number | null;
   matchup_guide?: MatchupGuide | null;
+}
+
+// --- Clash Scout & Draft Types ---
+
+export interface ScoutRank {
+  tier: string;
+  division: string;
+  lp: number;
+  wins: number;
+  losses: number;
+}
+
+export interface ScoutRecentChamp {
+  champion: string;
+  games: number;
+  wins: number;
+  winrate: number;
+}
+
+export interface ScoutMastery {
+  champion: string;
+  points: number;
+  level: number;
+  last_played_days_ago: number | null;
+  last_played_date: string | null;
+}
+
+export interface ClashPlayerProfile {
+  riot_id: string;
+  role?: Role | null;
+  rank?: ScoutRank | null;
+  recent_champs: ScoutRecentChamp[];
+  masteries: ScoutMastery[];
+  error?: string | null;
+}
+
+export interface DraftPickEntry {
+  champion: string;
+  role?: Role | null;
+}
+
+export interface DraftState {
+  ally_bans: string[];
+  enemy_bans: string[];
+  ally_picks: DraftPickEntry[];
+  enemy_picks: DraftPickEntry[];
+  my_champion?: string | null;
+  my_role?: Role | null;
+}
+
+export interface ClashAnalyzeRequest {
+  allies?: ClashPlayerProfile[];
+  enemies?: ClashPlayerProfile[];
+  draft_state?: DraftState | null;
+}
+
+export interface ClashBanRecommendation {
+  champion_id: string;
+  champion_name: string;
+  icon_url: string;
+  target_player: string;
+  priority_score: number;
+  reason: string;
+}
+
+export interface ClashPickOption {
+  champion_id: string;
+  champion_name: string;
+  icon_url: string;
+  comfort_score: number;
+  matchup_score: number;
+  comp_score: number;
+  total_score: number;
+  reason: string;
+}
+
+export interface ClashRolePickRecommendation {
+  role: Role;
+  player_riot_id: string;
+  options: ClashPickOption[];
+}
+
+export interface ClashAnalyzeResponse {
+  patch: string;
+  is_demo: boolean;
+  allies: ClashPlayerProfile[];
+  enemies: ClashPlayerProfile[];
+  draft_state: DraftState;
+  recommended_bans: ClashBanRecommendation[];
+  recommended_picks: ClashRolePickRecommendation[];
+  comp_notes: string[];
 }
 
 export interface PresetScenario {
