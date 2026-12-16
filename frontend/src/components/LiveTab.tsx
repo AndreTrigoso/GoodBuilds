@@ -1,15 +1,24 @@
 import { FormEvent, useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
   Clock,
+  Download,
   KeyRound,
   Loader2,
+  Monitor,
   Play,
   Radio,
   Search,
   Sparkles,
   Users,
 } from "lucide-react";
+import type { CompanionState } from "../hooks/useCompanion";
+import {
+  COMPANION_DOWNLOAD_URL,
+  type CompanionPhase,
+} from "../services/companion";
 import type { LiveGameResponse, PlatformId } from "../types/api";
 
 const PLATFORMS: Array<{ id: PlatformId; label: string }> = [
@@ -26,9 +35,34 @@ interface LiveTabProps {
   errorStatus: number | null;
   errorMessage: string | null;
   liveData: LiveGameResponse | null;
+  companion: CompanionState;
+  companionAutoLoading: boolean;
+  hasCompanionResult: boolean;
   onDetectLive: (platform: PlatformId, gameName: string, tagLine: string) => void;
   onRunDemo: () => void;
   onSwitchToSimulator: () => void;
+}
+
+function getPhaseLabel(phase: CompanionPhase): {
+  label: string;
+  badgeClass: string;
+} {
+  if (phase === "InProgress") {
+    return {
+      label: "En Partida",
+      badgeClass: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+    };
+  }
+  if (phase === "ChampSelect") {
+    return {
+      label: "En Champ Select",
+      badgeClass: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+    };
+  }
+  return {
+    label: "Esperando partida",
+    badgeClass: "border-slate-600 bg-slate-800/80 text-slate-300",
+  };
 }
 
 function formatDuration(seconds: number): string {
@@ -42,6 +76,9 @@ export function LiveTab({
   errorStatus,
   errorMessage,
   liveData,
+  companion,
+  companionAutoLoading,
+  hasCompanionResult,
   onDetectLive,
   onRunDemo,
   onSwitchToSimulator,
@@ -68,8 +105,141 @@ export function LiveTab({
     onDetectLive(platform, gameName, tagLine);
   };
 
+  const phaseMeta = getPhaseLabel(companion.phase);
+
   return (
     <section className="space-y-5">
+      {/* GoodBuilds Companion Card (Automatic Detection — Optional) */}
+      <div
+        className={`rounded-2xl border p-5 backdrop-blur-md transition-all ${
+          companion.connected
+            ? "border-emerald-500/40 bg-[#111827]/85 shadow-[0_0_28px_rgba(16,185,129,0.10)]"
+            : "border-cyan-500/35 bg-[#111827]/80 shadow-[0_0_24px_rgba(6,182,212,0.08)]"
+        }`}
+      >
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div
+                className={`flex h-9 w-9 items-center justify-center rounded-xl border ${
+                  companion.connected
+                    ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                    : "border-cyan-500/40 bg-cyan-500/15 text-cyan-300"
+                }`}
+              >
+                <Monitor className="h-4 w-4" />
+              </div>
+              <h2 className="text-base font-extrabold text-white">
+                GoodBuilds Companion{" "}
+                <span className="text-xs font-semibold text-slate-400">
+                  (Detección Automática — Opcional)
+                </span>
+              </h2>
+
+              {companion.connected && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-bold text-emerald-300">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+                  Companion Activo
+                </span>
+              )}
+            </div>
+
+            {companion.connected ? (
+              <p className="text-xs text-slate-300">
+                Conectado al puente local (<code className="text-cyan-300">127.0.0.1:4747</code>). Al entrar a Champ Select o a una partida, tu build y guía de líneas/jungla se calculan automáticamente.
+              </p>
+            ) : (
+              <p className="text-xs text-slate-400">
+                Detecta automáticamente tu Champ Select y tus partidas activas de League of Legends en Windows, sin buscar tu Riot ID manualmente.
+              </p>
+            )}
+          </div>
+
+          {!companion.connected ? (
+            <a
+              href={COMPANION_DOWNLOAD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-500 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-lg shadow-cyan-500/20 transition-all hover:from-cyan-400 hover:to-sky-400"
+            >
+              <Download className="h-4 w-4" />
+              Descargar GoodBuilds Companion (.exe)
+            </a>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold ${phaseMeta.badgeClass}`}
+              >
+                <Radio className="h-3.5 w-3.5" />
+                {phaseMeta.label}
+              </span>
+              {companionAutoLoading && (
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-300">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Calculando build...
+                </span>
+              )}
+              {!companionAutoLoading && hasCompanionResult && (
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-300">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Build actualizada
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Not connected: 3 concise onboarding mini-steps */}
+        {!companion.connected ? (
+          <div className="mt-4 flex flex-col gap-2 rounded-xl border border-[#1F2937]/80 bg-[#0B0F19]/75 p-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-200">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-cyan-500/20 text-[11px] font-extrabold text-cyan-300">
+                1
+              </span>
+              <span>Descarga y abre el .exe</span>
+            </div>
+            <ArrowRight className="hidden h-3.5 w-3.5 shrink-0 text-slate-600 sm:block" />
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-200">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-cyan-500/20 text-[11px] font-extrabold text-cyan-300">
+                2
+              </span>
+              <span>Entra a tu partida de LoL</span>
+            </div>
+            <ArrowRight className="hidden h-3.5 w-3.5 shrink-0 text-slate-600 sm:block" />
+            <div className="flex items-center gap-2 text-xs font-medium text-slate-200">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-cyan-500/20 text-[11px] font-extrabold text-cyan-300">
+                3
+              </span>
+              <span>La build se calcula sola aquí</span>
+            </div>
+          </div>
+        ) : (
+          /* Connected: show detected champion, role, and enemy picks progress */
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-[#1F2937]/80 bg-[#0B0F19]/80 px-3.5 py-2.5 text-xs">
+            <span className="text-slate-400">
+              Tu campeón:{" "}
+              <strong className="text-white">
+                {companion.myChampion ?? "Sin seleccionar"}
+              </strong>
+              {companion.myRole && (
+                <span className="ml-1.5 rounded bg-cyan-500/20 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300">
+                  {companion.myRole}
+                </span>
+              )}
+            </span>
+            <span className="text-slate-600">|</span>
+            <span className="text-slate-400">
+              Enemigos detectados ({companion.enemies.length}/5):{" "}
+              <strong className="text-slate-200">
+                {companion.enemies.length > 0
+                  ? companion.enemies.join(", ")
+                  : "Esperando picks enemigos..."}
+              </strong>
+            </span>
+          </div>
+        )}
+      </div>
+
       {/* Live Search Card */}
       <div className="rounded-2xl border border-[#1F2937]/80 bg-[#111827]/80 p-5 backdrop-blur-md">
         <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

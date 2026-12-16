@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Sparkles } from "lucide-react";
 import { AnimatedBackground } from "./components/AnimatedBackground";
+import { CompanionBanner } from "./components/CompanionBanner";
 import { Header, type ActiveTab } from "./components/Header";
 import { LiveTab } from "./components/LiveTab";
 import { MatchupGuidePanel } from "./components/MatchupGuidePanel";
 import { ResultsDashboard } from "./components/ResultsDashboard";
 import { SimulatorTab } from "./components/SimulatorTab";
+import { useCompanion } from "./hooks/useCompanion";
 import { ApiError, api } from "./services/api";
 import type {
   ChampionSummary,
@@ -18,6 +20,30 @@ import type {
 
 const EMPTY_ENEMIES: [string, string, string, string, string] = ["", "", "", "", ""];
 const BG_PREF_KEY = "goodbuilds_animated_bg";
+const COMPANION_BANNER_DISMISSED_KEY = "goodbuilds_companion_banner_dismissed";
+
+function getInitialBannerDismissed(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(COMPANION_BANNER_DISMISSED_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+function inferFallbackRole(champQuery: string, champions: ChampionSummary[]): Role {
+  const match = champions.find(
+    (c) =>
+      c.id.toLowerCase() === champQuery.toLowerCase() ||
+      c.name.toLowerCase() === champQuery.toLowerCase(),
+  );
+  const tags = new Set(match?.tags ?? []);
+  if (tags.has("Marksman")) return "ADC";
+  if (tags.has("Support")) return "SUPPORT";
+  if (tags.has("Mage") || tags.has("Assassin")) return "MID";
+  if (tags.has("Fighter") || tags.has("Tank")) return "TOP";
+  return "MID";
+}
 
 function getInitialAnimatedBg(): boolean {
   if (typeof window === "undefined") return true;
@@ -72,6 +98,89 @@ export default function App() {
   const [liveErrorStatus, setLiveErrorStatus] = useState<number | null>(null);
   const [liveErrorMessage, setLiveErrorMessage] = useState<string | null>(null);
   const [liveData, setLiveData] = useState<LiveGameResponse | null>(null);
+
+  // GoodBuilds Companion state (polls 127.0.0.1:4747/status silently every 3s)
+  const companion = useCompanion(3000);
+  const [bannerDismissed, setBannerDismissed] = useState<boolean>(
+    getInitialBannerDismissed,
+  );
+  const [companionAutoLoading, setCompanionAutoLoading] = useState<boolean>(false);
+  const [companionResult, setCompanionResult] =
+    useState<RecommendationResponse | null>(null);
+  const lastCompanionSigRef = useRef<string | null>(null);
+
+  const handleDismissBanner = () => {
+    setBannerDismissed(true);
+    try {
+      window.localStorage.setItem(COMPANION_BANNER_DISMISSED_KEY, "true");
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  // Automatically compute build when Companion detects ChampSelect or InProgress with 5 enemies
+  useEffect(() => {
+    if (
+      !companion.connected ||
+      !companion.myChampion ||
+      companion.enemies.length !== 5 ||
+      (companion.phase !== "ChampSelect" && companion.phase !== "InProgress")
+    ) {
+      return;
+    }
+
+    const resolvedRole: Role =
+      companion.myRole ?? inferFallbackRole(companion.myChampion, champions);
+    const enemiesTuple = companion.enemies.slice(0, 5) as [
+      string,
+      string,
+      string,
+      string,
+      string,
+    ];
+    const sig = `${companion.phase}|${companion.myChampion}|${resolvedRole}|${enemiesTuple.join(",")}`;
+    if (lastCompanionSigRef.current === sig) {
+      return;
+    }
+    lastCompanionSigRef.current = sig;
+
+    let cancelled = false;
+    setCompanionAutoLoading(true);
+    setLiveErrorStatus(null);
+    setLiveErrorMessage(null);
+
+    void api
+      .recommendBuild({
+        my_champion: companion.myChampion,
+        role: resolvedRole,
+        enemy_team: enemiesTuple,
+      })
+      .then((res) => {
+        if (cancelled) return;
+        setLiveData(null);
+        setCompanionResult(res);
+      })
+      .catch(() => {
+        // Keep silent if a champion name is not yet finalized in Champ Select
+        if (!cancelled) {
+          lastCompanionSigRef.current = null;
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setCompanionAutoLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    companion.connected,
+    companion.phase,
+    companion.myChampion,
+    companion.myRole,
+    companion.enemies,
+    champions,
+  ]);
 
   useEffect(() => {
     let cancelled = false;
@@ -204,7 +313,9 @@ export default function App() {
   };
 
   const activeResult: RecommendationResponse | null =
-    activeTab === "simulator" ? simResult : liveData?.recommendation ?? null;
+    activeTab === "simulator"
+      ? simResult
+      : liveData?.recommendation ?? companionResult;
 
   return (
     <div className="relative min-h-screen text-slate-100">
@@ -218,9 +329,17 @@ export default function App() {
           apiOnline={apiOnline}
           animatedBg={animatedBg}
           onToggleAnimatedBg={handleToggleAnimatedBg}
+          companionConnected={companion.connected}
         />
 
         <main className="relative mx-auto max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:py-8">
+        {/* Optional Companion Announcement Banner (hidden when connected or dismissed) */}
+        {!companion.connected && !bannerDismissed && (
+          <CompanionBanner
+            onDismiss={handleDismissBanner}
+            onGoToLive={() => setActiveTab("live")}
+          />
+        )}
         {/* Global Backend Connection Warning */}
         {bootstrapError && (
           <div className="flex items-start gap-3 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
@@ -272,6 +391,9 @@ export default function App() {
             errorStatus={liveErrorStatus}
             errorMessage={liveErrorMessage}
             liveData={liveData}
+            companion={companion}
+            companionAutoLoading={companionAutoLoading}
+            hasCompanionResult={companionResult !== null}
             onDetectLive={(plat, name, tag) => void handleDetectLive(plat, name, tag)}
             onRunDemo={() => void handleRunLiveDemo()}
             onSwitchToSimulator={() => setActiveTab("simulator")}

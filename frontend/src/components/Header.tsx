@@ -9,6 +9,7 @@ interface HeaderProps {
   apiOnline: boolean | null;
   animatedBg: boolean;
   onToggleAnimatedBg: () => void;
+  companionConnected: boolean;
 }
 
 export function Header({
@@ -18,6 +19,7 @@ export function Header({
   apiOnline,
   animatedBg,
   onToggleAnimatedBg,
+  companionConnected,
 }: HeaderProps) {
   return (
     <header className="sticky top-0 z-40 border-b border-[#1F2937]/80 bg-[#0B0F19]/85 backdrop-blur-md">
@@ -46,6 +48,12 @@ export function Header({
                 ) : (
                   <span className="inline-flex items-center gap-1 rounded-full border border-slate-700 bg-slate-800/80 px-2.5 py-0.5 text-xs text-slate-400">
                     Sincronizando parche...
+                  </span>
+                )}
+                {companionConnected && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                    Companion Conectado
                   </span>
                 )}
               </div>

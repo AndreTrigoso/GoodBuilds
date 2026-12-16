@@ -50,6 +50,11 @@ pnpm-debug.log*
 *.sqlite
 *.sqlite3
 
+# Companion PyInstaller build outputs
+companion/dist/
+companion/build/
+companion/*.spec
+
 # IDEs / OS
 .vscode/
 .idea/
